@@ -1,0 +1,53 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+
+    <!-- Koyu Arka Plan -->
+    <path
+        android:fillColor="#11111A"
+        android:pathData="M0,0h108v108h-108z" />
+
+    <!-- Ses Dalgası Temsili (Soluk Mor) -->
+    <path
+        android:strokeColor="#4A3B7D"
+        android:strokeWidth="4"
+        android:strokeLineCap="round"
+        android:fillColor="@android:color/transparent"
+        android:pathData="M 18,54 C 30,20 40,88 54,54 C 68,20 78,88 90,54" />
+
+    <!-- Okuma Kafası (Parlak Beyaz Orta Çizgi) -->
+    <path
+        android:strokeColor="#FFFFFF"
+        android:strokeWidth="3"
+        android:strokeLineCap="round"
+        android:pathData="M54,25 L54,83" />
+
+    <!-- Rastgele Tanecikler (Grains) -->
+    <path
+        android:fillColor="#9D72FF"
+        android:pathData="M40,40m-3,0a3,3 0 1,0 6,0a3,3 0 1,0 -6,0" />
+    <path
+        android:fillColor="#D8C4FF"
+        android:pathData="M65,48m-4,0a4,4 0 1,0 8,0a4,4 0 1,0 -8,0" />
+    <path
+        android:fillColor="#B794FF"
+        android:pathData="M48,65m-2.5,0a2.5,2.5 0 1,0 5,0a2.5,2.5 0 1,0 -5,0" />
+    <path
+        android:fillColor="#FFFFFF"
+        android:pathData="M60,30m-2,0a2,2 0 1,0 4,0a2,2 0 1,0 -4,0" />
+    <path
+        android:fillColor="#9D72FF"
+        android:pathData="M50,75m-3,0a3,3 0 1,0 6,0a3,3 0 1,0 -6,0" />
+    
+    <!-- Okuma Kafası Topuzları -->
+    <path
+        android:fillColor="#FFFFFF"
+        android:pathData="M54,25m-4,0a4,4 0 1,0 8,0a4,4 0 1,0 -8,0" />
+    <path
+        android:fillColor="#FFFFFF"
+        android:pathData="M54,83m-4,0a4,4 0 1,0 8,0a4,4 0 1,0 -8,0" />
+
+</vector>

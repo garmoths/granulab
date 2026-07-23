@@ -1,0 +1,767 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Granular Jitter Visualizer</title>
+  <style>
+    @import url('https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap');
+
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+    :root {
+      --bg:        #0a0a0f;
+      --surface:   #12121a;
+      --panel:     #1a1a26;
+      --border:    #2a2a40;
+      --accent:    #7c3aed;
+      --accent2:   #a855f7;
+      --glow:      rgba(124,58,237,0.35);
+      --green:     #22d3a5;
+      --amber:     #f59e0b;
+      --text:      #e2e8f0;
+      --muted:     #64748b;
+      --faint:     #1e1e2e;
+    }
+
+    html, body {
+      height: 100%;
+      background: var(--bg);
+      color: var(--text);
+      font-family: 'Inter', sans-serif;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+
+    /* ── Shell ── */
+    .shell {
+      width: min(960px, 98vw);
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 18px;
+      overflow: hidden;
+      box-shadow: 0 32px 80px rgba(0,0,0,.7), 0 0 0 1px rgba(255,255,255,.04);
+    }
+
+    /* ── Title bar ── */
+    .titlebar {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      padding: 14px 22px;
+      background: var(--panel);
+      border-bottom: 1px solid var(--border);
+    }
+    .dot { width: 12px; height: 12px; border-radius: 50%; }
+    .dot.r { background:#ef4444; } .dot.y { background:#eab308; } .dot.g { background:#22c55e; }
+    .titlebar-label {
+      margin-left: 8px;
+      font-size: 12px;
+      font-weight: 600;
+      letter-spacing: 3px;
+      color: var(--muted);
+      text-transform: uppercase;
+    }
+    .badge {
+      margin-left: auto;
+      font-size: 10px;
+      font-family: 'JetBrains Mono', monospace;
+      color: var(--accent2);
+      background: rgba(124,58,237,.18);
+      border: 1px solid rgba(124,58,237,.35);
+      padding: 3px 10px;
+      border-radius: 99px;
+    }
+
+    /* ── Body grid ── */
+    .body { display: grid; grid-template-columns: 260px 1fr; height: 540px; }
+
+    /* ── Sidebar (controls) ── */
+    .sidebar {
+      background: var(--panel);
+      border-right: 1px solid var(--border);
+      padding: 24px 20px;
+      display: flex;
+      flex-direction: column;
+      gap: 28px;
+    }
+    .section-label {
+      font-size: 10px;
+      letter-spacing: 2.5px;
+      text-transform: uppercase;
+      color: var(--muted);
+      font-weight: 600;
+      margin-bottom: 12px;
+    }
+
+    /* Distribution buttons */
+    .dist-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+    .dist-btn {
+      padding: 12px 8px;
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      background: var(--faint);
+      color: var(--muted);
+      cursor: pointer;
+      font-family: 'Inter', sans-serif;
+      font-size: 11px;
+      font-weight: 600;
+      text-align: center;
+      transition: all .2s;
+      display: flex; flex-direction: column; align-items: center; gap: 6px;
+    }
+    .dist-btn .icon { font-size: 22px; }
+    .dist-btn:hover { border-color: var(--accent); color: var(--text); }
+    .dist-btn.active {
+      border-color: var(--accent);
+      background: rgba(124,58,237,.2);
+      color: var(--accent2);
+      box-shadow: 0 0 0 1px var(--accent), 0 0 18px var(--glow);
+    }
+
+    /* Sliders */
+    .knob-row { display: flex; flex-direction: column; gap: 8px; }
+    .knob-header { display: flex; justify-content: space-between; align-items: center; }
+    .knob-name { font-size: 11px; font-weight: 600; letter-spacing: 1px; color: var(--muted); }
+    .knob-val {
+      font-family: 'JetBrains Mono', monospace;
+      font-size: 13px;
+      font-weight: 500;
+      color: var(--accent2);
+    }
+    input[type=range] {
+      -webkit-appearance: none;
+      appearance: none;
+      width: 100%;
+      height: 4px;
+      border-radius: 99px;
+      outline: none;
+      cursor: pointer;
+    }
+    input[type=range]::-webkit-slider-thumb {
+      -webkit-appearance: none;
+      width: 16px; height: 16px;
+      border-radius: 50%;
+      background: var(--accent2);
+      box-shadow: 0 0 8px var(--glow);
+      cursor: pointer;
+    }
+
+    /* Stats */
+    .stats-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+    .stat-box {
+      background: var(--faint);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 10px 12px;
+    }
+    .stat-label { font-size: 9px; letter-spacing: 1.5px; text-transform: uppercase; color: var(--muted); }
+    .stat-val { font-family: 'JetBrains Mono', monospace; font-size: 15px; font-weight: 600; color: var(--text); margin-top: 2px; }
+
+    /* Histogram */
+    .histogram-wrap {
+      flex: 1;
+      display: flex;
+      flex-direction: column;
+    }
+    #histCanvas {
+      width: 100%;
+      border-radius: 8px;
+      background: var(--faint);
+      border: 1px solid var(--border);
+    }
+
+    /* ── Main canvas area ── */
+    .canvas-area {
+      position: relative;
+      display: flex;
+      flex-direction: column;
+      background: var(--bg);
+    }
+    .canvas-topbar {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      padding: 10px 16px;
+      border-bottom: 1px solid var(--border);
+      background: var(--panel);
+    }
+    .pill {
+      font-size: 10px;
+      font-weight: 600;
+      letter-spacing: 1px;
+      padding: 3px 10px;
+      border-radius: 99px;
+      border: 1px solid var(--border);
+      color: var(--muted);
+    }
+    .pill.green  { color: var(--green); border-color: rgba(34,211,165,.3); background: rgba(34,211,165,.07); }
+    .pill.purple { color: var(--accent2); border-color: rgba(168,85,247,.3); background: rgba(168,85,247,.07); }
+
+    .grain-canvas-wrap { flex: 1; position: relative; overflow: hidden; }
+    #grainCanvas { display: block; width: 100%; height: 100%; }
+    .overlay-label {
+      position: absolute;
+      top: 12px; right: 14px;
+      font-family: 'JetBrains Mono', monospace;
+      font-size: 10px;
+      color: var(--muted);
+      pointer-events: none;
+    }
+
+    /* ── Bottom toolbar ── */
+    .bottom-bar {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      padding: 10px 16px;
+      border-top: 1px solid var(--border);
+      background: var(--panel);
+    }
+    .btn {
+      padding: 6px 16px;
+      border-radius: 8px;
+      font-family: 'Inter', sans-serif;
+      font-size: 11px;
+      font-weight: 600;
+      letter-spacing: 1px;
+      text-transform: uppercase;
+      cursor: pointer;
+      border: 1px solid var(--border);
+      transition: all .18s;
+    }
+    .btn-primary {
+      background: var(--accent);
+      border-color: var(--accent);
+      color: #fff;
+      box-shadow: 0 0 12px var(--glow);
+    }
+    .btn-primary:hover { filter: brightness(1.15); }
+    .btn-secondary { background: transparent; color: var(--muted); }
+    .btn-secondary:hover { border-color: var(--accent); color: var(--accent2); }
+    .spacer { flex: 1; }
+    .fps-counter { font-family: 'JetBrains Mono', monospace; font-size: 10px; color: var(--muted); }
+  </style>
+</head>
+<body>
+
+<div class="shell">
+
+  <!-- Title bar -->
+  <div class="titlebar">
+    <div class="dot r"></div><div class="dot y"></div><div class="dot g"></div>
+    <span class="titlebar-label">Granular Jitter Visualizer</span>
+    <span class="badge">DSP · v1.0</span>
+  </div>
+
+  <!-- Body -->
+  <div class="body">
+
+    <!-- ── Sidebar ── -->
+    <div class="sidebar">
+
+      <!-- Distribution type -->
+      <div>
+        <div class="section-label">Distribution Type</div>
+        <div class="dist-grid">
+          <button class="dist-btn" id="btn-uniform" onclick="setDist('uniform')">
+            <span class="icon">▬</span>
+            <span>UNIFORM</span>
+          </button>
+          <button class="dist-btn active" id="btn-gaussian" onclick="setDist('gaussian')">
+            <span class="icon">⌁</span>
+            <span>GAUSSIAN</span>
+          </button>
+        </div>
+      </div>
+
+      <!-- Jitter slider -->
+      <div>
+        <div class="section-label">Parameters</div>
+        <div class="knob-row">
+          <div class="knob-header">
+            <span class="knob-name">JITTER AMOUNT</span>
+            <span class="knob-val" id="jitterLabel">50%</span>
+          </div>
+          <input type="range" id="jitterSlider" min="0" max="100" value="50"
+            oninput="onJitter(this.value)" />
+        </div>
+
+        <div style="height:16px"></div>
+
+        <div class="knob-row">
+          <div class="knob-header">
+            <span class="knob-name">DENSITY (grains/s)</span>
+            <span class="knob-val" id="densityLabel">25</span>
+          </div>
+          <input type="range" id="densitySlider" min="1" max="60" value="25"
+            oninput="onDensity(this.value)" />
+        </div>
+
+        <div style="height:16px"></div>
+
+        <div class="knob-row">
+          <div class="knob-header">
+            <span class="knob-name">GRAIN SIZE (ms)</span>
+            <span class="knob-val" id="sizeLabel">400ms</span>
+          </div>
+          <input type="range" id="sizeSlider" min="50" max="2000" value="400"
+            oninput="onSize(this.value)" />
+        </div>
+      </div>
+
+      <!-- Stats -->
+      <div>
+        <div class="section-label">Live Stats</div>
+        <div class="stats-grid">
+          <div class="stat-box">
+            <div class="stat-label">Active Grains</div>
+            <div class="stat-val" id="statActive">0</div>
+          </div>
+          <div class="stat-box">
+            <div class="stat-label">Total Spawned</div>
+            <div class="stat-val" id="statTotal">0</div>
+          </div>
+          <div class="stat-box">
+            <div class="stat-label">Std Dev</div>
+            <div class="stat-val" id="statStdDev">-</div>
+          </div>
+          <div class="stat-box">
+            <div class="stat-label">Distribution</div>
+            <div class="stat-val" id="statDist">GAUSS</div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Histogram -->
+      <div class="histogram-wrap">
+        <div class="section-label" style="margin-bottom:8px;">Position Histogram</div>
+        <canvas id="histCanvas" height="80"></canvas>
+      </div>
+
+    </div><!-- /sidebar -->
+
+    <!-- ── Main canvas area ── -->
+    <div class="canvas-area">
+      <div class="canvas-topbar">
+        <span class="pill green" id="statusPill">● RUNNING</span>
+        <span class="pill purple" id="distPill">GAUSSIAN</span>
+        <div style="flex:1"></div>
+        <span style="font-size:11px; color:var(--muted); font-family:'JetBrains Mono',monospace;" id="jitterReadout">Jitter: ±50%</span>
+      </div>
+
+      <div class="grain-canvas-wrap">
+        <canvas id="grainCanvas"></canvas>
+        <div class="overlay-label" id="fpsLabel">-- fps</div>
+      </div>
+
+      <div class="bottom-bar">
+        <button class="btn btn-primary" onclick="toggleRun()">⏸ PAUSE</button>
+        <button class="btn btn-secondary" onclick="clearGrains()">✕ CLEAR</button>
+        <div class="spacer"></div>
+        <span style="font-size:10px; color:var(--muted); font-family:'JetBrains Mono',monospace;">
+          CENTER = 50%  ·  WAVEFORM: SYNTHETIC  ·  X-AXIS: POSITION
+        </span>
+      </div>
+    </div>
+
+  </div><!-- /body grid -->
+</div><!-- /shell -->
+
+<script>
+// ══════════════════════════════════════════════════════════════════
+//  STATE
+// ══════════════════════════════════════════════════════════════════
+let distribution = 'gaussian';
+let jitter       = 0.50;   // 0..1
+let densityHz    = 25;     // grains per second
+let grainLifeMs  = 400;    // grain display duration
+
+let isRunning    = true;
+let grains       = [];     // active grain objects
+let totalSpawned = 0;
+let histBins     = new Array(40).fill(0);
+let histMax      = 1;
+
+let lastSpawnTime = 0;
+let lastFrameTime = performance.now();
+let fpsSmooth     = 60;
+
+// ══════════════════════════════════════════════════════════════════
+//  CANVAS SETUP
+// ══════════════════════════════════════════════════════════════════
+const gCanvas  = document.getElementById('grainCanvas');
+const gCtx     = gCanvas.getContext('2d');
+const hCanvas  = document.getElementById('histCanvas');
+const hCtx     = hCanvas.getContext('2d');
+
+function resizeCanvases() {
+  const wrap = gCanvas.parentElement;
+  gCanvas.width  = wrap.clientWidth;
+  gCanvas.height = wrap.clientHeight;
+
+  const hWrap = hCanvas.parentElement;
+  hCanvas.width  = hWrap.clientWidth - 2; // -2 for border
+}
+resizeCanvases();
+window.addEventListener('resize', resizeCanvases);
+
+// ══════════════════════════════════════════════════════════════════
+//  MATH: RANDOM DISTRIBUTIONS
+// ══════════════════════════════════════════════════════════════════
+
+/** Uniform: returns value in [-1, +1] */
+function uniformRandom() {
+  return Math.random() * 2 - 1;
+}
+
+/**
+ * Box-Muller transform: Uniform(0,1) → Gaussian(mean=0, std=1)
+ * Returns a single standard-normal sample.
+ * Clamps to ±3 standard deviations to avoid extreme outliers.
+ */
+function gaussianRandom() {
+  let u1, u2;
+  do { u1 = Math.random(); } while (u1 <= 1e-10);
+  u2 = Math.random();
+  const z = Math.sqrt(-2 * Math.log(u1)) * Math.cos(2 * Math.PI * u2);
+  // Clamp to ±3σ so 99.7% of samples are visible
+  return Math.max(-3, Math.min(3, z)) / 3; // normalise to [-1, +1]
+}
+
+/** Pick a sample based on current distribution, apply jitter scale */
+function samplePosition() {
+  const raw = distribution === 'gaussian' ? gaussianRandom() : uniformRandom();
+  // raw is in [-1, +1]; jitter scales the half-range
+  return 0.5 + raw * jitter * 0.5; // result in [0, 1] (center ± half-jitter)
+}
+
+// ══════════════════════════════════════════════════════════════════
+//  WAVEFORM DRAWING (synthetic sine-based shape)
+// ══════════════════════════════════════════════════════════════════
+function drawWaveform(ctx, W, H) {
+  const midY = H * 0.55;
+  const ampBase  = H * 0.16;
+
+  ctx.beginPath();
+  for (let x = 0; x <= W; x++) {
+    const t = x / W;
+    // Multi-harmonic synthetic waveform (no audio file needed)
+    const y = midY
+      - (Math.sin(t * Math.PI * 14) * ampBase * 0.6
+       + Math.sin(t * Math.PI * 5  + 1.3) * ampBase * 0.3
+       + Math.sin(t * Math.PI * 33 + 0.7) * ampBase * 0.1
+       + Math.sin(t * Math.PI * 2.5) * ampBase * 0.18)
+      * Math.pow(Math.sin(t * Math.PI), 0.25); // fade at edges
+    if (x === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y);
+  }
+  // Glow stroke
+  ctx.shadowBlur  = 12;
+  ctx.shadowColor = 'rgba(124,58,237,0.6)';
+  ctx.strokeStyle = '#7c3aed';
+  ctx.lineWidth   = 1.5;
+  ctx.stroke();
+  ctx.shadowBlur  = 0;
+
+  // Mirror waveform (bottom) - dimmer
+  ctx.beginPath();
+  for (let x = 0; x <= W; x++) {
+    const t = x / W;
+    const y = midY
+      + (Math.sin(t * Math.PI * 14) * ampBase * 0.6
+       + Math.sin(t * Math.PI * 5  + 1.3) * ampBase * 0.3
+       + Math.sin(t * Math.PI * 33 + 0.7) * ampBase * 0.1
+       + Math.sin(t * Math.PI * 2.5) * ampBase * 0.18)
+      * Math.pow(Math.sin(t * Math.PI), 0.25);
+    if (x === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y);
+  }
+  ctx.strokeStyle = 'rgba(124,58,237,0.25)';
+  ctx.lineWidth   = 1;
+  ctx.stroke();
+}
+
+// ══════════════════════════════════════════════════════════════════
+//  GRAIN OBJECT POOL
+// ══════════════════════════════════════════════════════════════════
+function createGrain() {
+  const xFrac  = samplePosition();
+  const W      = gCanvas.width;
+  const H      = gCanvas.height;
+
+  // Update histogram
+  const bin = Math.floor(xFrac * histBins.length);
+  if (bin >= 0 && bin < histBins.length) {
+    histBins[bin]++;
+    histMax = Math.max(histMax, histBins[bin]);
+  }
+
+  totalSpawned++;
+  return {
+    x:        xFrac * W,
+    y:        0,
+    xFrac,
+    life:     0,
+    lifetime: grainLifeMs,
+    speed:    H * 0.6 / grainLifeMs,  // px per ms — reaches ~60% of screen height
+    height:   14 + Math.random() * 18,
+    alpha:    0.7 + Math.random() * 0.3,
+    // Colour: greenish near centre, reddish at extremes
+    hue:      lerp(120, 0, Math.abs(xFrac - 0.5) * 2)
+  };
+}
+
+function lerp(a, b, t) { return a + (b - a) * Math.min(1, Math.max(0, t)); }
+
+// ══════════════════════════════════════════════════════════════════
+//  RENDER LOOP
+// ══════════════════════════════════════════════════════════════════
+function frame(now) {
+  const dt = now - lastFrameTime;
+  lastFrameTime = now;
+  fpsSmooth = fpsSmooth * 0.9 + (1000 / dt) * 0.1;
+
+  const W = gCanvas.width, H = gCanvas.height;
+
+  // ── Spawn new grains ──────────────────────────────────────────
+  if (isRunning) {
+    const interval = 1000 / densityHz;
+    while (now - lastSpawnTime >= interval) {
+      grains.push(createGrain());
+      lastSpawnTime += interval;
+    }
+  }
+
+  // ── Update grain positions ────────────────────────────────────
+  grains.forEach(g => { g.life += dt; g.y += g.speed * dt; });
+  grains = grains.filter(g => g.life < g.lifetime);
+
+  // ── Draw background ───────────────────────────────────────────
+  gCtx.clearRect(0, 0, W, H);
+
+  // Background gradient
+  const bg = gCtx.createLinearGradient(0, 0, 0, H);
+  bg.addColorStop(0,   '#08080f');
+  bg.addColorStop(1,   '#0d0d1a');
+  gCtx.fillStyle = bg;
+  gCtx.fillRect(0, 0, W, H);
+
+  // Subtle grid
+  gCtx.strokeStyle = 'rgba(255,255,255,0.03)';
+  gCtx.lineWidth = 1;
+  for (let x = 0; x < W; x += 60) {
+    gCtx.beginPath(); gCtx.moveTo(x, 0); gCtx.lineTo(x, H); gCtx.stroke();
+  }
+  for (let y = 0; y < H; y += 60) {
+    gCtx.beginPath(); gCtx.moveTo(0, y); gCtx.lineTo(W, y); gCtx.stroke();
+  }
+
+  // ── Jitter range shading ──────────────────────────────────────
+  const halfRange = jitter * 0.5;
+  const lx = (0.5 - halfRange) * W;
+  const rx = (0.5 + halfRange) * W;
+
+  const rangeGrad = gCtx.createLinearGradient(lx, 0, rx, 0);
+  rangeGrad.addColorStop(0,   'rgba(124,58,237,0)');
+  rangeGrad.addColorStop(0.15,'rgba(124,58,237,0.06)');
+  rangeGrad.addColorStop(0.5, 'rgba(124,58,237,0.1)');
+  rangeGrad.addColorStop(0.85,'rgba(124,58,237,0.06)');
+  rangeGrad.addColorStop(1,   'rgba(124,58,237,0)');
+  gCtx.fillStyle = rangeGrad;
+  gCtx.fillRect(lx, 0, rx - lx, H);
+
+  // Range edge lines
+  gCtx.setLineDash([4, 6]);
+  gCtx.strokeStyle = 'rgba(168,85,247,0.35)';
+  gCtx.lineWidth = 1;
+  gCtx.beginPath(); gCtx.moveTo(lx, 0); gCtx.lineTo(lx, H); gCtx.stroke();
+  gCtx.beginPath(); gCtx.moveTo(rx, 0); gCtx.lineTo(rx, H); gCtx.stroke();
+  gCtx.setLineDash([]);
+
+  // ── Centre line ───────────────────────────────────────────────
+  const cx = W * 0.5;
+  // Glow
+  gCtx.shadowBlur = 18;
+  gCtx.shadowColor = 'rgba(34,211,165,0.5)';
+  gCtx.strokeStyle = '#22d3a5';
+  gCtx.lineWidth = 1.5;
+  gCtx.beginPath(); gCtx.moveTo(cx, 0); gCtx.lineTo(cx, H); gCtx.stroke();
+  gCtx.shadowBlur = 0;
+
+  // "CENTER" label
+  gCtx.fillStyle = 'rgba(34,211,165,0.6)';
+  gCtx.font = '500 9px JetBrains Mono, monospace';
+  gCtx.textAlign = 'center';
+  gCtx.fillText('CENTER 50%', cx, 14);
+  gCtx.textAlign = 'left';
+
+  // ── Waveform ──────────────────────────────────────────────────
+  drawWaveform(gCtx, W, H);
+
+  // ── Draw grains ───────────────────────────────────────────────
+  grains.forEach(g => {
+    const progress = g.life / g.lifetime;
+    const alpha    = g.alpha * (1 - Math.pow(progress, 2));
+
+    // Colour by distance from centre
+    const colour = `hsla(${g.hue}, 85%, 65%, ${alpha})`;
+
+    // Grain body (vertical capsule)
+    const gw = 3;
+    const gh = g.height * (1 - progress * 0.3);
+
+    const grd = gCtx.createLinearGradient(0, g.y - gh / 2, 0, g.y + gh / 2);
+    grd.addColorStop(0,   `hsla(${g.hue}, 85%, 65%, 0)`);
+    grd.addColorStop(0.3, colour);
+    grd.addColorStop(0.7, colour);
+    grd.addColorStop(1,   `hsla(${g.hue}, 85%, 65%, 0)`);
+
+    gCtx.fillStyle = grd;
+    gCtx.beginPath();
+    gCtx.roundRect(g.x - gw / 2, g.y - gh / 2, gw, gh, gw / 2);
+    gCtx.fill();
+
+    // Bright centre dot
+    gCtx.fillStyle = `hsla(${g.hue}, 100%, 85%, ${alpha * 0.9})`;
+    gCtx.beginPath();
+    gCtx.arc(g.x, g.y, 1.5, 0, Math.PI * 2);
+    gCtx.fill();
+  });
+
+  // ── HUD labels ────────────────────────────────────────────────
+  // Range labels
+  if (jitter > 0.02) {
+    gCtx.fillStyle = 'rgba(168,85,247,0.5)';
+    gCtx.font = '9px JetBrains Mono, monospace';
+    gCtx.textAlign = 'center';
+    gCtx.fillText(`-${(jitter * 50).toFixed(0)}%`, lx, 14);
+    gCtx.fillText(`+${(jitter * 50).toFixed(0)}%`, rx, 14);
+    gCtx.textAlign = 'left';
+  }
+
+  // ── Update stats & histogram ──────────────────────────────────
+  document.getElementById('statActive').textContent = grains.length;
+  document.getElementById('statTotal').textContent  =
+    totalSpawned > 9999 ? (totalSpawned / 1000).toFixed(1) + 'k' : totalSpawned;
+  document.getElementById('fpsLabel').textContent   = fpsSmooth.toFixed(0) + ' fps';
+
+  const stdDev = (jitter * 50 * (distribution === 'gaussian' ? 0.33 : 0.577)).toFixed(1);
+  document.getElementById('statStdDev').textContent = `${stdDev}%`;
+
+  drawHistogram();
+
+  requestAnimationFrame(frame);
+}
+
+// ══════════════════════════════════════════════════════════════════
+//  HISTOGRAM
+// ══════════════════════════════════════════════════════════════════
+function drawHistogram() {
+  const W = hCanvas.width, H = hCanvas.height;
+  hCtx.clearRect(0, 0, W, H);
+
+  // Background
+  hCtx.fillStyle = '#0d0d1a';
+  hCtx.fillRect(0, 0, W, H);
+
+  // Gaussian bell curve overlay
+  if (distribution === 'gaussian') {
+    hCtx.beginPath();
+    const sigma = jitter * 0.5 / 3; // in fraction units
+    for (let i = 0; i <= W; i++) {
+      const xFrac = i / W;
+      const z = (xFrac - 0.5) / (sigma + 0.001);
+      const bell = Math.exp(-0.5 * z * z);
+      const y = H - bell * H * 0.9;
+      if (i === 0) hCtx.moveTo(i, y); else hCtx.lineTo(i, y);
+    }
+    hCtx.strokeStyle = 'rgba(168,85,247,0.3)';
+    hCtx.lineWidth = 1.5;
+    hCtx.stroke();
+  }
+
+  // Bars
+  const bw = W / histBins.length;
+  histBins.forEach((v, i) => {
+    const barH = histMax > 0 ? (v / histMax) * H * 0.9 : 0;
+    const xFrac = (i + 0.5) / histBins.length;
+    const hue = lerp(120, 0, Math.abs(xFrac - 0.5) * 2);
+
+    hCtx.fillStyle = `hsla(${hue}, 80%, 55%, 0.7)`;
+    hCtx.fillRect(i * bw, H - barH, bw - 1, barH);
+  });
+
+  // Centre marker
+  hCtx.strokeStyle = '#22d3a5';
+  hCtx.lineWidth = 1;
+  hCtx.beginPath();
+  hCtx.moveTo(W / 2, 0); hCtx.lineTo(W / 2, H);
+  hCtx.stroke();
+}
+
+// ══════════════════════════════════════════════════════════════════
+//  UI CONTROLS
+// ══════════════════════════════════════════════════════════════════
+function setDist(d) {
+  distribution = d;
+  document.getElementById('btn-uniform').classList.toggle('active',  d === 'uniform');
+  document.getElementById('btn-gaussian').classList.toggle('active', d === 'gaussian');
+  document.getElementById('distPill').textContent = d === 'gaussian' ? 'GAUSSIAN' : 'UNIFORM';
+  document.getElementById('statDist').textContent = d === 'gaussian' ? 'GAUSS' : 'UNIFORM';
+  // Reset histogram on switch
+  histBins.fill(0); histMax = 1;
+}
+
+function onJitter(v) {
+  jitter = v / 100;
+  document.getElementById('jitterLabel').textContent = `${v}%`;
+  document.getElementById('jitterReadout').textContent = `Jitter: ±${(v/2).toFixed(0)}%`;
+  // Update slider gradient
+  updateSliderGradient('jitterSlider', v, 100);
+  histBins.fill(0); histMax = 1;
+}
+
+function onDensity(v) {
+  densityHz = parseInt(v);
+  document.getElementById('densityLabel').textContent = v;
+  updateSliderGradient('densitySlider', v, 60);
+}
+
+function onSize(v) {
+  grainLifeMs = parseInt(v);
+  document.getElementById('sizeLabel').textContent = `${v}ms`;
+  updateSliderGradient('sizeSlider', v, 2000);
+}
+
+function toggleRun() {
+  isRunning = !isRunning;
+  const btn = document.querySelector('.btn-primary');
+  btn.textContent = isRunning ? '⏸ PAUSE' : '▶ PLAY';
+  document.getElementById('statusPill').textContent = isRunning ? '● RUNNING' : '○ PAUSED';
+  if (isRunning) lastSpawnTime = performance.now();
+}
+
+function clearGrains() {
+  grains = [];
+  histBins.fill(0);
+  histMax = 1;
+  totalSpawned = 0;
+}
+
+function updateSliderGradient(id, val, max) {
+  const pct = (val / max) * 100;
+  const el  = document.getElementById(id);
+  el.style.background = `linear-gradient(to right, #7c3aed 0%, #a855f7 ${pct}%, #1e1e2e ${pct}%, #1e1e2e 100%)`;
+}
+
+// ── Init slider gradients ─────────────────────────────────────────
+updateSliderGradient('jitterSlider',  50,   100);
+updateSliderGradient('densitySlider', 25,    60);
+updateSliderGradient('sizeSlider',    400, 2000);
+
+// ── Kick off animation ────────────────────────────────────────────
+lastSpawnTime = performance.now();
+requestAnimationFrame(frame);
+</script>
+</body>
+</html>

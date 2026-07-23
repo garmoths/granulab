@@ -1,0 +1,17 @@
+# Local Android/Gradle state
+.gradle/
+local.properties
+**/build/
+**/.cxx/
+.idea/
+*.iml
+.DS_Store
+**/.DS_Store
+
+# Locally compiled native test executables
+app/src/test/cpp/test_runner
+
+# Never commit production signing material
+keystore.properties
+*.jks
+*.keystore

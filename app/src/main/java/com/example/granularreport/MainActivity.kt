@@ -1,0 +1,125 @@
+package com.example.granularreport
+
+import android.content.BroadcastReceiver
+import android.content.Context
+import android.content.Intent
+import android.content.IntentFilter
+import android.media.AudioManager
+import android.os.Bundle
+import android.widget.Toast
+import androidx.activity.ComponentActivity
+import androidx.activity.compose.setContent
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.activity.viewModels
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.material3.Surface
+import androidx.compose.ui.Modifier
+import androidx.core.content.ContextCompat
+import androidx.lifecycle.lifecycleScope
+import com.example.granularreport.ui.GranularViewModel
+import com.example.granularreport.ui.navigation.AppNavigation
+import com.example.granularreport.ui.theme.DeepBlack
+import com.example.granularreport.ui.theme.GranularReportTheme
+import java.io.File
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+
+class MainActivity : ComponentActivity() {
+
+    private val viewModel: GranularViewModel by viewModels()
+    private var audioPickerOpen = false
+    private var noisyReceiverRegistered = false
+    private val becomingNoisyReceiver = object : BroadcastReceiver() {
+        override fun onReceive(context: Context?, intent: Intent?) {
+            if (intent?.action == AudioManager.ACTION_AUDIO_BECOMING_NOISY) viewModel.stopForLifecycle()
+        }
+    }
+
+    private val audioPicker =
+        registerForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { uris ->
+            audioPickerOpen = false
+            viewModel.loadAudioFiles(uris)
+        }
+
+    private val recordingExporter =
+        registerForActivityResult(ActivityResultContracts.CreateDocument("audio/wav")) { uri ->
+            val source = viewModel.lastRecordingPath.value?.let(::File)
+            if (uri == null || source?.exists() != true) return@registerForActivityResult
+            lifecycleScope.launch {
+                val result = withContext(Dispatchers.IO) {
+                    runCatching {
+                        requireNotNull(contentResolver.openOutputStream(uri)).use { output ->
+                            source.inputStream().use { it.copyTo(output) }
+                        }
+                    }
+                }
+                result.onSuccess {
+                    viewModel.reportExportResult(true)
+                    Toast.makeText(this@MainActivity, "Kayıt dışa aktarıldı", Toast.LENGTH_SHORT).show()
+                }.onFailure {
+                    viewModel.reportExportResult(false)
+                    Toast.makeText(this@MainActivity, "Kayıt dışa aktarılamadı", Toast.LENGTH_LONG).show()
+                }
+            }
+        }
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        setContent {
+            GranularReportTheme {
+                Surface(modifier = Modifier.fillMaxSize(), color = DeepBlack) {
+                    AppNavigation(
+                        viewModel = viewModel,
+                        onPickWavFile = ::openAudioPicker,
+                        onExportRecording = { recordingExporter.launch("Granular_Recording.wav") }
+                    )
+                }
+            }
+        }
+    }
+
+    override fun onStop() {
+        if (noisyReceiverRegistered) {
+            unregisterReceiver(becomingNoisyReceiver)
+            noisyReceiverRegistered = false
+        }
+        viewModel.stopForLifecycle()
+        super.onStop()
+    }
+
+    override fun onStart() {
+        super.onStart()
+        if (!noisyReceiverRegistered) {
+            ContextCompat.registerReceiver(
+                this,
+                becomingNoisyReceiver,
+                IntentFilter(AudioManager.ACTION_AUDIO_BECOMING_NOISY),
+                ContextCompat.RECEIVER_NOT_EXPORTED
+            )
+            noisyReceiverRegistered = true
+        }
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        audioPickerOpen = false
+    }
+
+    private fun openAudioPicker() {
+        if (audioPickerOpen) return
+        audioPickerOpen = true
+        runCatching {
+            audioPicker.launch(
+                arrayOf(
+                    "audio/*",
+                    "application/ogg",
+                    "application/x-ogg",
+                    "application/octet-stream"
+                )
+            )
+        }
+            .onFailure { audioPickerOpen = false }
+    }
+
+}
