@@ -65,6 +65,27 @@ object NativeAudioEngine {
         } catch (e: UnsatisfiedLinkError) {}
     }
 
+    @JvmStatic
+    external fun setVoiceLaneSamplePolicyNative(
+        laneIndex: Int,
+        sampleMin: Int,
+        sampleMax: Int,
+        randomEnabled: Boolean,
+        locked: Boolean
+    )
+
+    fun setVoiceLaneSamplePolicy(
+        laneIndex: Int,
+        sampleMin: Int,
+        sampleMax: Int,
+        randomEnabled: Boolean,
+        locked: Boolean
+    ) {
+        try {
+            setVoiceLaneSamplePolicyNative(laneIndex, sampleMin, sampleMax, randomEnabled, locked)
+        } catch (e: UnsatisfiedLinkError) {}
+    }
+
     /**
      * Granüler parametre günceller (thread-safe, atomik).
      *
@@ -133,6 +154,44 @@ object NativeAudioEngine {
         FloatArray(0)
     }
 
+    @JvmStatic
+    external fun getOutputAnalysisNative(): FloatArray
+
+    // Custom Window Envelope
+    @JvmStatic
+    external fun setCustomWindowPointNative(index: Int, x: Float, y: Float)
+
+    @JvmStatic
+    external fun setCustomWindowPointCountNative(count: Int)
+
+    @JvmStatic
+    external fun rebuildCustomWindowNative()
+
+    @JvmStatic
+    external fun setCustomWindowCurveTypeNative(index: Int, curveType: Int)
+
+    fun setCustomWindowPoint(index: Int, x: Float, y: Float) {
+        try { setCustomWindowPointNative(index, x, y) } catch (_: UnsatisfiedLinkError) {}
+    }
+
+    fun setCustomWindowPointCount(count: Int) {
+        try { setCustomWindowPointCountNative(count) } catch (_: UnsatisfiedLinkError) {}
+    }
+
+    fun rebuildCustomWindow() {
+        try { rebuildCustomWindowNative() } catch (_: UnsatisfiedLinkError) {}
+    }
+
+    fun setCustomWindowCurveType(index: Int, curveType: Int) {
+        try { setCustomWindowCurveTypeNative(index, curveType) } catch (_: UnsatisfiedLinkError) {}
+    }
+
+    fun getOutputAnalysis(): FloatArray = try {
+        getOutputAnalysisNative()
+    } catch (e: UnsatisfiedLinkError) {
+        FloatArray(0)
+    }
+
     // ── Parametre ID sabitleri ────────────────────────────────────────────
     const val PARAM_GRAIN_SIZE    = 0
     const val PARAM_DENSITY       = 1
@@ -167,4 +226,29 @@ object NativeAudioEngine {
     const val PARAM_DELAY_MIX = 30
     const val PARAM_REVERB_MIX = 31
     const val PARAM_CHORUS_MIX = 32
+    const val PARAM_PITCH_ENV_AMOUNT = 33
+    const val PARAM_PITCH_ENV_DECAY_MS = 34
+    const val PARAM_BPM = 35
+    const val PARAM_TEMPO_SYNC = 36
+    const val PARAM_TEMPO_SUBDIVISION = 37
+
+    // Parametrik EQ (3-band) + Filter rezonans + Reverb damping
+    const val PARAM_EQ_LOW_FREQ = 38
+    const val PARAM_EQ_LOW_GAIN = 39
+    const val PARAM_EQ_MID_FREQ = 40
+    const val PARAM_EQ_MID_GAIN = 41
+    const val PARAM_EQ_MID_Q = 42
+    const val PARAM_EQ_HIGH_FREQ = 43
+    const val PARAM_EQ_HIGH_GAIN = 44
+    const val PARAM_EQ_MIX = 45
+    const val PARAM_FILTER_RESO = 46
+    const val PARAM_REVERB_DAMPING = 47
+
+    // Professional Audio Engine Upgrade: Humanize / Swing / Jitter / Reverb params
+    const val PARAM_TEMPO_HUMANIZE = 48
+    const val PARAM_TEMPO_SWING = 49
+    const val PARAM_DURATION_JITTER = 50
+    const val PARAM_REVERB_SIZE = 51
+    const val PARAM_REVERB_PRE_DELAY = 52
+    const val PARAM_REVERB_WIDTH = 53
 }

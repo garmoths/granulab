@@ -14,6 +14,9 @@
 #include <condition_variable>
 #include "RingBuffer.h"
 
+#include <cstdint>
+#include <climits>
+
 // ── Voice Lane State ───────────────────────────────────────────────────────
 struct VoiceLaneState {
     std::atomic<bool>  isEnabled{false};
@@ -22,6 +25,10 @@ struct VoiceLaneState {
     std::atomic<float> pan{0.0f};
     std::atomic<float> pitch{0.0f};
     std::atomic<float> grainSpread{1.0f};
+    std::atomic<int>   sampleMin{0};
+    std::atomic<int>   sampleMax{0};
+    std::atomic<bool>  sampleRandomEnabled{false};
+    std::atomic<bool>  sampleLocked{false};
 };
 
 // ── Tek bir granül (tane) durumunu tutan yapı ──────────────────────────────
@@ -36,6 +43,22 @@ struct Grain {
     float panLeft       = 1.0f;   // Sol kanal genliği
     float panRight      = 1.0f;   // Sağ kanal genliği
     int   windowType    = 0;
+
+    // Per-Grain Pitch Envelope
+    // baseIncrement: pitch envelope'sız temel increment (spawn'da hesaplanır)
+    // pitchEnvPhase: 1.0 → 0.0 exponential decay
+    // pitchEnvDecay: per-sample decay katsayısı (0.999..1.0)
+    // pitchEnvAmount: semitones cinsinden başlangıç pitch offset'i
+    float baseIncrement   = 1.0f;
+    float pitchEnvPhase   = 1.0f;
+    float pitchEnvDecay   = 1.0f;
+    float pitchEnvAmount  = 0.0f;
+
+    // Voice Stealing: spawn timestamp for age-based priority
+    uint32_t spawnTime = 0;
+
+    // Visual metadata (for UI grain rendering)
+    int laneIndex = 0;   // Which voice lane spawned this grain (0-3)
 };
 
 // ── Ana ses motoru ─────────────────────────────────────────────────────────
@@ -50,6 +73,7 @@ public:
 
     void loadBufferToBank(int slotIndex, const float* data, int length, int sampleRate);
     void setVoiceLane(int laneIndex, bool enabled, int sampleIndex, float level, float pan, float pitch, float grainSpread);
+    void setVoiceLaneSamplePolicy(int laneIndex, int sampleMin, int sampleMax, bool randomEnabled, bool locked);
 
     // Parametre setter'ları (Kotlin tarafından çağrılır)
     void setGrainSize(float ms);
@@ -79,16 +103,52 @@ public:
     void setChorusDepth(float seconds);
     void setRandomDistribution(int distribution);
     void setGrainWindow(int windowType);
+    void setCustomWindowPoint(int index, float x, float y);
+    void setCustomWindowPointCount(int count);
+    void setCustomWindowCurveType(int index, int curveType);
+    void rebuildCustomWindowTable();  // Public: called from JNI after points are set
     void setReverseProbability(float probability);
     void setStereoSpread(float spread);
     void setFxMix(int fxId, float mix);
 
     void setFxEnabled(int fxId, bool enabled);
 
+    // ── Parametrik EQ (3-band) + Filter rezonans + Reverb damping ─────────────
+    void setEqLowFreq(float hz);
+    void setEqLowGain(float db);
+    void setEqMidFreq(float hz);
+    void setEqMidGain(float db);
+    void setEqMidQ(float q);
+    void setEqHighFreq(float hz);
+    void setEqHighGain(float db);
+    void setEqWet(float mix);
+    void setFilterResonance(float q);
+    void setReverbDamping(float d);
+
+    // ── Per-Grain Pitch Envelope ──────────────────────────────────────────────
+    void setPitchEnvAmount(float semitones);  // 0..24 st
+    void setPitchEnvDecayMs(float ms);        // 1..500 ms
+
+    // Tempo-Synced Granulation
+    void setBpm(float bpm);                   // 20..300 BPM
+    void setTempoSyncEnabled(bool enabled);
+    void setTempoSubdivision(int subdiv);     // 0=1/4, 1=1/8, 2=1/16, 3=1/32, 4=1/4T, 5=1/8T, 6=1/16T
+    void setTempoHumanize(float amount);      // 0..1
+    void setTempoSwing(float amount);         // 0..1
+
+    // Grain Duration Jitter
+    void setDurationJitter(float amount);     // 0..0.5
+
+    // Professional Reverb Parameters
+    void setReverbSize(float size);           // 0..1
+    void setReverbPreDelay(float ms);         // 0..100
+    void setReverbWidth(float width);         // 0..2
+
     // Recording (Bounce to WAV)
     bool startRecording(const char* filePath);
     void stopRecording();
     int copyVisualGrains(float* output, int maxGrains) const;
+    int copyOutputAnalysis(float* output, int maxSamples) const;
 
     oboe::DataCallbackResult onAudioReady(
             oboe::AudioStream* audioStream,
@@ -118,16 +178,30 @@ private:
     int   mGrainCounter = 0;  // Çift/tek panlama için sayaç
     int   mActiveGrainCount = 0;
     float mSmoothedGrainNormalization = 1.0f;
+    uint32_t mGlobalSampleClock = 0;  // Monotonically increasing per-sample counter
+    std::atomic<bool> mVoiceStealingEnabled{true};
 
     // Grain windows are built once, off the real-time path. Table lookup
     // removes millions of sin/exp calls per second at high polyphony.
+    // Tables 0..3: Hann, Gaussian, Triangle, Tukey. Table 4: Custom breakpoint envelope.
     static constexpr int WINDOW_TABLE_SIZE = 2048;
-    std::array<std::array<float, WINDOW_TABLE_SIZE + 1>, 4> mWindowTables{};
+    static constexpr int NUM_WINDOW_TABLES = 5;
+    static constexpr int MAX_CUSTOM_POINTS = 16;
+    std::array<std::array<float, WINDOW_TABLE_SIZE + 1>, NUM_WINDOW_TABLES> mWindowTables{};
+    // Custom window breakpoints: x,y pairs (0..1 range each), up to MAX_CUSTOM_POINTS
+    // Curve types per segment: 0=Cosine, 1=Linear, 2=Exponential, 3=Logarithmic
+    std::atomic<float> mCustomWindowX[MAX_CUSTOM_POINTS];
+    std::atomic<float> mCustomWindowY[MAX_CUSTOM_POINTS];
+    std::atomic<int>   mCustomWindowCurveType[MAX_CUSTOM_POINTS]; // per-segment curve
+    std::atomic<int>   mCustomWindowPointCount{4};  // Default 4 points
     float readWindow(const Grain& grain) const;
     static float readCircularHermite(const std::vector<float>& bank, float position);
     void publishVisualGrains();
-    std::atomic<float> mVisualGrainData[MAX_GRAINS * 3]{};
+    std::atomic<float> mVisualGrainData[MAX_GRAINS * 7]{};
     std::atomic<int> mVisualGrainCount{0};
+    static constexpr int ANALYSIS_FRAME_SIZE = 512;
+    std::array<std::atomic<float>, ANALYSIS_FRAME_SIZE> mOutputAnalysis{};
+    std::atomic<int> mAnalysisWriteIndex{0};
 
     // ── Atomik parametreler (UI thread → audio thread, lock-free) ──────────
     std::atomic<float> mGrainSizeMs{100.0f};
@@ -151,17 +225,19 @@ private:
     std::atomic<bool>  mIsPlaying{false};
     std::atomic<bool>  mIsStopping{false};
 
-    // FX Atomik Toggles: 0=Filter, 1=Delay, 2=Reverb, 3=Chorus
+    // FX Atomik Toggles: 0=Filter, 1=Delay, 2=Reverb, 3=Chorus, 4=EQ
     std::atomic<bool> mFxFilter{false};
     std::atomic<bool> mFxDelay{false};
     std::atomic<bool> mFxReverb{false};
     std::atomic<bool> mFxChorus{false};
+    std::atomic<bool> mFxEq{false};
 
     // FX Mix for Equal Power Crossfade / Safe Teardown
     float mFxFilterMix = 0.0f;
     float mFxDelayMix = 0.0f;
     float mFxReverbMix = 0.0f;
     float mFxChorusMix = 0.0f;
+    float mFxEqMix = 0.0f;
     std::atomic<float> mFilterCutoff{0.65f};
     std::atomic<float> mDelayTimeSec{0.30f};
     std::atomic<float> mDelayFeedback{0.45f};
@@ -177,6 +253,41 @@ private:
     std::atomic<float> mReverseProbability{0.0f};
     std::atomic<float> mStereoSpread{0.65f};
 
+    // ── Parametrik EQ (3-band): Low Shelf / Mid Peaking / High Shelf ─────────
+    // Frekanslar Hz, kazançlar dB (-15..+15). Katsayılar her blokta hesaplanır.
+    std::atomic<float> mEqLowFreq{120.0f};
+    std::atomic<float> mEqLowGain{0.0f};
+    std::atomic<float> mEqMidFreq{1000.0f};
+    std::atomic<float> mEqMidGain{0.0f};
+    std::atomic<float> mEqMidQ{1.0f};
+    std::atomic<float> mEqHighFreq{6000.0f};
+    std::atomic<float> mEqHighGain{0.0f};
+    std::atomic<float> mEqWet{1.0f};
+
+    // Filter rezonansı (0..1 → Q 0.707..8) ve Reverb damping (0..1)
+    std::atomic<float> mFilterReso{0.15f};
+    std::atomic<float> mReverbDamping{0.35f};
+
+    // Per-Grain Pitch Envelope atomik parametreler
+    std::atomic<float> mPitchEnvAmount{0.0f};    // 0..24 semitones
+    std::atomic<float> mPitchEnvDecayMs{50.0f};   // 1..500 ms
+
+    // Tempo-Synced Granulation atomik parametreler
+    std::atomic<float> mBpm{120.0f};              // 20..300 BPM
+    std::atomic<bool>  mTempoSyncEnabled{false};
+    std::atomic<int>   mTempoSubdivision{0};      // 0=1/4, 1=1/8, 2=1/16, 3=1/32, 4=1/4T, 5=1/8T, 6=1/16T
+    double mBeatPhase = 0.0;                      // Beat accumulator (0..inf, wraps on integer part)
+    std::atomic<float> mTempoHumanize{0.0f};      // 0..1 (0=grid-locked, 1=max jitter)
+    std::atomic<float> mTempoSwing{0.0f};         // 0..1 (0=straight, 1=full triplet shuffle)
+    int mSwingCounter = 0;                        // Alternates 0/1 for even/odd subdivisions
+    int mPendingSpawnCountdown = 0;               // Samples until deferred spawn fires
+    bool mPendingSpawnTriggered = false;          // Whether a deferred spawn is queued
+    int mPendingBurstCount = 0;                   // Burst count for deferred spawn
+    float mPendingLfoModVal = 0.0f;               // Stored LFO val for deferred spawn
+
+    // Grain Duration Jitter (user-adjustable, replaces hardcoded 0.15)
+    std::atomic<float> mDurationJitter{0.15f};    // 0..0.5
+
     // ── De-zippering: Smoothed Parameters ──────────────────────────────────
     float mSmoothedGrainSizeMs    = 100.0f;
     float mSmoothedPositionPct    = 0.0f;
@@ -191,21 +302,75 @@ private:
     float mSmoothedVolume         = 0.8f;
     float mMasterEnvelope         = 0.0f; // Analog tarzı exponential zarf değeri (0.0..1.0)
     
-    // Preset geçişleri ve düğme hareketleri için per-sample slew limiter coefficient (yaklaşık 20ms)
-    static constexpr float SMOOTH_COEFF = 0.001f;
+    // ── Anti-Aliasing (4-pole cascaded Butterworth LP, pitch-adaptive) ──────
+    // Pitch shift sırasında Nyquist üstü frekansların fold-back yapmasını
+    // önlemek için grain spawn'da ve loop modunda kullanılır.
+    // Two cascaded 2-pole Butterworth biquads = 24dB/octave rolloff.
+    // Stage 1 state
+    float mAntiAliasY1L = 0.0f, mAntiAliasY2L = 0.0f;
+    float mAntiAliasX1L = 0.0f, mAntiAliasX2L = 0.0f;
+    float mAntiAliasY1R = 0.0f, mAntiAliasY2R = 0.0f;
+    float mAntiAliasX1R = 0.0f, mAntiAliasX2R = 0.0f;
+    // Stage 2 state (cascaded for 4th-order = 24dB/oct)
+    float mAntiAlias2Y1L = 0.0f, mAntiAlias2Y2L = 0.0f;
+    float mAntiAlias2X1L = 0.0f, mAntiAlias2X2L = 0.0f;
+    float mAntiAlias2Y1R = 0.0f, mAntiAlias2Y2R = 0.0f;
+    float mAntiAlias2X1R = 0.0f, mAntiAlias2X2R = 0.0f;
+    // Shared coefficients (both stages use same cutoff)
+    float mAntiAliasB0 = 1.0f, mAntiAliasB1 = 0.0f, mAntiAliasB2 = 0.0f;
+    float mAntiAliasA1 = 0.0f, mAntiAliasA2 = 0.0f;
+    float mAntiAliasCutoff = 20000.0f;  // Hz — pitch'e göre dinamik güncellenir
+    bool  mAntiAliasBypass = true;  // true when pitch <= unity (no aliasing risk)
+    void updateAntiAliasFilter(float pitchSemitones, int sampleRate);
+    inline float applyAntiAliasL(float input) {
+        if (mAntiAliasBypass) return input;
+        // Stage 1
+        float s1 = mAntiAliasB0 * input + mAntiAliasB1 * mAntiAliasX1L + mAntiAliasB2 * mAntiAliasX2L
+                 - mAntiAliasA1 * mAntiAliasY1L - mAntiAliasA2 * mAntiAliasY2L;
+        mAntiAliasX2L = mAntiAliasX1L; mAntiAliasX1L = input;
+        mAntiAliasY2L = mAntiAliasY1L; mAntiAliasY1L = s1;
+        // Stage 2 (cascaded)
+        float s2 = mAntiAliasB0 * s1 + mAntiAliasB1 * mAntiAlias2X1L + mAntiAliasB2 * mAntiAlias2X2L
+                 - mAntiAliasA1 * mAntiAlias2Y1L - mAntiAliasA2 * mAntiAlias2Y2L;
+        mAntiAlias2X2L = mAntiAlias2X1L; mAntiAlias2X1L = s1;
+        mAntiAlias2Y2L = mAntiAlias2Y1L; mAntiAlias2Y1L = s2;
+        return s2;
+    }
+    inline float applyAntiAliasR(float input) {
+        if (mAntiAliasBypass) return input;
+        // Stage 1
+        float s1 = mAntiAliasB0 * input + mAntiAliasB1 * mAntiAliasX1R + mAntiAliasB2 * mAntiAliasX2R
+                 - mAntiAliasA1 * mAntiAliasY1R - mAntiAliasA2 * mAntiAliasY2R;
+        mAntiAliasX2R = mAntiAliasX1R; mAntiAliasX1R = input;
+        mAntiAliasY2R = mAntiAliasY1R; mAntiAliasY1R = s1;
+        // Stage 2 (cascaded)
+        float s2 = mAntiAliasB0 * s1 + mAntiAliasB1 * mAntiAlias2X1R + mAntiAliasB2 * mAntiAlias2X2R
+                 - mAntiAliasA1 * mAntiAlias2Y1R - mAntiAliasA2 * mAntiAlias2Y2R;
+        mAntiAlias2X2R = mAntiAlias2X1R; mAntiAlias2X1R = s1;
+        mAntiAlias2Y2R = mAntiAlias2Y1R; mAntiAlias2Y1R = s2;
+        return s2;
+    }
 
-    inline void updateSmoothedParams() {
-        mSmoothedGrainSizeMs    += SMOOTH_COEFF * (mGrainSizeMs.load()    - mSmoothedGrainSizeMs);
-        mSmoothedPositionPct    += SMOOTH_COEFF * (mPositionPercent.load() - mSmoothedPositionPct);
-        mSmoothedPitchSemitones += SMOOTH_COEFF * (mPitchSemitones.load() - mSmoothedPitchSemitones);
-        mSmoothedDensityHz      += SMOOTH_COEFF * (mDensityHz.load()      - mSmoothedDensityHz);
-        mSmoothedRandomAmount   += SMOOTH_COEFF * (mRandomAmount.load()   - mSmoothedRandomAmount);
-        mSmoothedSprayAmount    += SMOOTH_COEFF * (mSprayAmount.load()    - mSmoothedSprayAmount);
-        mSmoothedPan            += SMOOTH_COEFF * (mPan.load()            - mSmoothedPan);
-        mSmoothedWaveSpacing    += SMOOTH_COEFF * (mWaveSpacing.load()    - mSmoothedWaveSpacing);
-        mSmoothedLfoDepth       += SMOOTH_COEFF * (mLfoDepth.load()       - mSmoothedLfoDepth);
-        mSmoothedLfoSpeed       += SMOOTH_COEFF * (mLfoSpeed.load()       - mSmoothedLfoSpeed);
-        mSmoothedVolume         += SMOOTH_COEFF * (mVolume.load()         - mSmoothedVolume);
+    // Preset geçişleri ve düğme hareketleri için per-sample slew limiter coefficient
+    // ~20ms at 48 kHz (tau = 1/coeff ≈ 1000 samples ≈ 20.8ms). Sample rate değişirse
+    // updateSmoothedParams() içinde yeniden hesaplanır.
+    static constexpr float SMOOTH_COEFF_BASE = 0.001f;
+
+    inline void updateSmoothedParams(float sampleRate) {
+        // SMOOTH_COEFF: 48 kHz referansında ~20ms zaman sabiti.
+        // Farklı sample rate'lerde aynı zamanlama için ölçeklenir.
+        const float coeff = SMOOTH_COEFF_BASE * (48000.0f / std::max(1.0f, (float)sampleRate));
+        mSmoothedGrainSizeMs    += coeff * (mGrainSizeMs.load()    - mSmoothedGrainSizeMs);
+        mSmoothedPositionPct    += coeff * (mPositionPercent.load() - mSmoothedPositionPct);
+        mSmoothedPitchSemitones += coeff * (mPitchSemitones.load() - mSmoothedPitchSemitones);
+        mSmoothedDensityHz      += coeff * (mDensityHz.load()      - mSmoothedDensityHz);
+        mSmoothedRandomAmount   += coeff * (mRandomAmount.load()   - mSmoothedRandomAmount);
+        mSmoothedSprayAmount    += coeff * (mSprayAmount.load()    - mSmoothedSprayAmount);
+        mSmoothedPan            += coeff * (mPan.load()            - mSmoothedPan);
+        mSmoothedWaveSpacing    += coeff * (mWaveSpacing.load()    - mSmoothedWaveSpacing);
+        mSmoothedLfoDepth       += coeff * (mLfoDepth.load()       - mSmoothedLfoDepth);
+        mSmoothedLfoSpeed       += coeff * (mLfoSpeed.load()       - mSmoothedLfoSpeed);
+        mSmoothedVolume         += coeff * (mVolume.load()         - mSmoothedVolume);
     }
 
     // ── Gaussian Rastgele Sayı Üreteci (Box-Muller) ────────────────────────
@@ -232,23 +397,68 @@ private:
     // ── Multi-Playhead Grain spawn yardımcısı ──────────────────────────────
     std::atomic<int> mPlayheadsPerVoice{4}; // 1..4
     double mGrainPhases[4][4] = {{0.0}};
-    void spawnGrainForVoice(Grain& grain, int laneIndex, int playheadIndex, float lfoModulatedVal);
+    void spawnGrainForVoice(Grain& grain, int laneIndex, int playheadIndex, float lfoModulatedVal, int burstIndex = 0, int burstCount = 1);
+
+    // ── Biquad yardımcıları (RBJ cookbook) ─────────────────────────────────
+    struct BiquadCoeffs { float b0 = 1.f, b1 = 0.f, b2 = 0.f, a1 = 0.f, a2 = 0.f; };
+    struct BiquadState {
+        float x1 = 0.f, x2 = 0.f, y1 = 0.f, y2 = 0.f;
+        inline float process(float in, const BiquadCoeffs& c) {
+            const float out = c.b0 * in + c.b1 * x1 + c.b2 * x2 - c.a1 * y1 - c.a2 * y2;
+            x2 = x1; x1 = in;
+            y2 = y1; y1 = out;
+            return out;
+        }
+    };
+    static BiquadCoeffs calcLowShelf(float fs, float f0, float dbGain);
+    static BiquadCoeffs calcPeaking(float fs, float f0, float dbGain, float q);
+    static BiquadCoeffs calcHighShelf(float fs, float f0, float dbGain);
+    static BiquadCoeffs calcLowPassQ(float fs, float f0, float q);
+
+    // EQ biquad state (per kanal, per bant) — Direct Form I
+    BiquadState mEqLowL, mEqLowR, mEqMidL, mEqMidR, mEqHighL, mEqHighR;
 
     // ── FX (DSP) Değişkenleri ──────────────────────────────────────────────
     float mFilterY1L = 0.0f;
     float mFilterY1R = 0.0f;
+    // Rezonanslı filtre biquad state (one-pole yerine 2-pole LP)
+    BiquadState mFilterBqL, mFilterBqR;
 
-    static const int DELAY_BUFFER_SIZE = 88200;
+    // Delay buffer: 2 saniyelik maksimum gecikme (96kHz'e kadar destekli)
+    // DELAY_BUFFER_SIZE artık start() sırasında gerçek sample rate'e göre hesaplanır.
+    int DELAY_BUFFER_SIZE = 96000;  // Varsayılan: 48kHz × 2sn
     std::vector<float> mDelayBufferL;
     std::vector<float> mDelayBufferR;
     int mDelayWritePtr = 0;
 
-    static const int COMB1_SIZE = 1557;
-    static const int COMB2_SIZE = 1617;
-    std::vector<float> mComb1Buffer;
-    std::vector<float> mComb2Buffer;
-    int mComb1Ptr = 0;
-    int mComb2Ptr = 0;
+    // Professional Reverb: 8 parallel combs (4L + 4R) + 2 series allpass diffusers
+    // Sizes are coprime primes spread across 20-60ms for maximum decorrelation.
+    static constexpr int NUM_REVERB_COMBS = 8;
+    static constexpr int COMB_SIZES[8] = {
+        1557, 1847, 2213, 2647,   // L channel combs (~32, 38, 46, 55 ms @ 48kHz)
+        1693, 1993, 2371, 2791    // R channel combs (~35, 41, 49, 58 ms @ 48kHz)
+    };
+    static constexpr int ALLPASS1_SIZE = 347;
+    static constexpr int ALLPASS2_SIZE = 113;
+
+    std::vector<float> mCombBuffers[NUM_REVERB_COMBS];
+    int mCombPtrs[NUM_REVERB_COMBS] = {};
+    float mCombDampStates[NUM_REVERB_COMBS] = {};
+    // Per-comb LFO phase for modulation (prevents metallic resonances)
+    float mCombLfoPhases[NUM_REVERB_COMBS] = {};
+
+    std::vector<float> mAllpass1Buffer, mAllpass2Buffer;
+    int mAllpass1Ptr = 0, mAllpass2Ptr = 0;
+
+    // Pre-delay buffer (max 100ms @ 96kHz)
+    static constexpr int MAX_PREDELAY_SIZE = 9600;
+    std::vector<float> mPreDelayL, mPreDelayR;
+    int mPreDelayWritePtr = 0;
+
+    // New reverb parameters
+    std::atomic<float> mReverbSize{0.7f};      // 0..1 (scales comb lengths)
+    std::atomic<float> mReverbPreDelay{0.0f};  // 0..100 ms
+    std::atomic<float> mReverbWidth{1.0f};     // 0..2 (0=mono, 1=normal, 2=wide)
 
     static const int CHORUS_BUFFER_SIZE = 4096;
     std::vector<float> mChorusBuffer;

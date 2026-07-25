@@ -15,8 +15,11 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material3.Surface
 import androidx.compose.ui.Modifier
 import androidx.core.content.ContextCompat
+import androidx.core.content.FileProvider
+import androidx.core.splashscreen.SplashScreen.Companion.installSplashScreen
 import androidx.lifecycle.lifecycleScope
 import com.example.granularreport.ui.GranularViewModel
+import com.example.granularreport.analytics.AnalyticsTracker
 import com.example.granularreport.ui.navigation.AppNavigation
 import com.example.granularreport.ui.theme.DeepBlack
 import com.example.granularreport.ui.theme.GranularReportTheme
@@ -64,7 +67,20 @@ class MainActivity : ComponentActivity() {
             }
         }
 
+    private val presetImporter =
+        registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+            if (uri != null) {
+                viewModel.importPreset(this, uri)
+                AnalyticsTracker.trackImportPreset()
+            }
+        }
+
+    override fun attachBaseContext(newBase: Context) {
+        super.attachBaseContext(LocaleManager.wrap(newBase))
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
+        installSplashScreen()
         super.onCreate(savedInstanceState)
         setContent {
             GranularReportTheme {
@@ -72,7 +88,9 @@ class MainActivity : ComponentActivity() {
                     AppNavigation(
                         viewModel = viewModel,
                         onPickWavFile = ::openAudioPicker,
-                        onExportRecording = { recordingExporter.launch("Granular_Recording.wav") }
+                        onExportRecording = { recordingExporter.launch("Granular_Recording.wav") },
+                        onShareRecording = ::shareRecording,
+                        onImportPreset = ::openPresetImporter
                     )
                 }
             }
@@ -120,6 +138,29 @@ class MainActivity : ComponentActivity() {
             )
         }
             .onFailure { audioPickerOpen = false }
+    }
+
+    private fun shareRecording() {
+        val path = viewModel.lastRecordingPath.value ?: return
+        val file = File(path)
+        if (!file.exists()) {
+            Toast.makeText(this, getString(R.string.share_no_recording), Toast.LENGTH_SHORT).show()
+            return
+        }
+        val uri = FileProvider.getUriForFile(this, "${packageName}.fileprovider", file)
+        val shareIntent = Intent(Intent.ACTION_SEND).apply {
+            type = "audio/wav"
+            putExtra(Intent.EXTRA_STREAM, uri)
+            addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+        }
+        startActivity(Intent.createChooser(shareIntent, getString(R.string.share_title)))
+        AnalyticsTracker.trackShareRecording()
+    }
+
+    private fun openPresetImporter() {
+        runCatching {
+            presetImporter.launch(arrayOf("application/json", "application/octet-stream", "*/*"))
+        }
     }
 
 }

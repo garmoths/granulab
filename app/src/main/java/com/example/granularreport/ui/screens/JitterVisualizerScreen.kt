@@ -19,9 +19,11 @@ import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.example.granularreport.R
 import com.example.granularreport.ui.GranularViewModel
 import com.example.granularreport.ui.RandomDistribution
 import com.example.granularreport.ui.theme.*
@@ -190,14 +192,14 @@ fun JitterVisualizerScreen(viewModel: GranularViewModel) {
                 horizontalAlignment = Alignment.End
             ) {
                 Text(
-                    text = "${grains.size} ACTIVE",
+                    text = "${grains.size} " + stringResource(R.string.jitter_active),
                     color = NeonCyan.copy(alpha = 0.8f),
                     fontSize = 11.sp,
                     fontWeight = FontWeight.SemiBold,
                     letterSpacing = 1.5.sp
                 )
                 Text(
-                    text = "$totalSpawned TOTAL",
+                    text = "$totalSpawned " + stringResource(R.string.jitter_total),
                     color = TextMuted,
                     fontSize = 10.sp,
                     letterSpacing = 1.sp
@@ -286,7 +288,7 @@ private fun DistributionSelector(
                     }
                     Spacer(Modifier.height(4.dp))
                     Text(
-                        text      = if (dist == RandomDistribution.UNIFORM) "UNIFORM" else "GAUSSIAN",
+                        text      = if (dist == RandomDistribution.UNIFORM) stringResource(R.string.dist_uniform) else stringResource(R.string.dist_gaussian),
                         color     = if (isActive) NeonCyan else TextMuted,
                         fontSize  = 11.sp,
                         fontWeight = FontWeight.SemiBold,
@@ -498,15 +500,22 @@ private fun StatRow(spray: Float, distribution: RandomDistribution) {
     val stdDev = if (distribution == RandomDistribution.GAUSSIAN)
         halfRange / 3f else halfRange / sqrt(3f)
 
+    val distLabel = stringResource(R.string.jitter_distribution)
+    val rangeLabel = stringResource(R.string.jitter_range)
+    val stdDevLabel = stringResource(R.string.jitter_std_dev)
+    val algoLabel = stringResource(R.string.jitter_algorithm)
+    val boxMullerLabel = stringResource(R.string.jitter_box_muller)
+    val uniformRngLabel = stringResource(R.string.jitter_uniform_rng)
+
     Row(
         modifier = Modifier.fillMaxWidth(),
         horizontalArrangement = Arrangement.spacedBy(6.dp)
     ) {
         listOf(
-            "DISTRIBUTION" to distribution.name,
-            "JITTER RANGE" to "±${halfRange.toInt()}%",
-            "STD DEV (σ)"  to "${stdDev.toInt()}%",
-            "ALGORITHM"    to if (distribution == RandomDistribution.GAUSSIAN) "Box-Muller" else "Uniform RNG"
+            distLabel to distribution.name,
+            rangeLabel to "±${halfRange.toInt()}%",
+            stdDevLabel  to "${stdDev.toInt()}%",
+            algoLabel    to if (distribution == RandomDistribution.GAUSSIAN) boxMullerLabel else uniformRngLabel
         ).forEach { (label, value) ->
             Surface(
                 modifier = Modifier.weight(1f),
@@ -520,7 +529,7 @@ private fun StatRow(spray: Float, distribution: RandomDistribution) {
                     Text(label, color = TextSecondary, fontSize = 10.sp, letterSpacing = .5.sp)
                     Text(
                         value,
-                        color      = if (label == "ALGORITHM") NeonCyan else TextPrimary,
+                        color      = if (label == algoLabel) NeonCyan else TextPrimary,
                         fontSize   = 12.sp,
                         fontWeight = FontWeight.SemiBold
                     )

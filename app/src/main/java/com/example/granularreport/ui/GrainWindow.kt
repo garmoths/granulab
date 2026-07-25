@@ -4,5 +4,6 @@ enum class GrainWindow(val label: String) {
     HANN("Hann"),
     GAUSSIAN("Gaussian"),
     TRIANGLE("Triangle"),
-    TUKEY("Tukey")
+    TUKEY("Tukey"),
+    CUSTOM("Custom")
 }

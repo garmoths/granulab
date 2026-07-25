@@ -17,6 +17,8 @@ import com.example.granularreport.ui.GrainState
 import com.example.granularreport.ui.theme.*
 import kotlin.math.PI
 import kotlin.math.abs
+import kotlin.math.cos
+import kotlin.math.exp
 import kotlin.math.sin
 
 @Composable
@@ -185,37 +187,134 @@ fun WaveformCanvas(
             drawCircle(NeonPink, radius = 3f, center = Offset(sx, 15f))
         }
 
-        // ── 5. Granular Mode Grains (Playheads) ────────────────
-        if (isGranularEnabled) {
+        // ── 5. Granular Mode Grains (Professional Visualization) ──────────
+        if (isGranularEnabled && activeGrains.isNotEmpty()) {
+            // Lane accent hues (4 distinct hues)
+            val laneHues = floatArrayOf(185f, 280f, 45f, 340f)
+
+            // Density glow: accumulate grain positions for bloom
+            val densityBins = IntArray(32)
+            for (grain in activeGrains) {
+                val bin = (grain.currentXFraction * 31).toInt().coerceIn(0, 31)
+                densityBins[bin]++
+            }
+            // Draw density bloom underlayer
+            for (bin in densityBins.indices) {
+                if (densityBins[bin] > 2) {
+                    val intensity = (densityBins[bin] - 2).coerceAtMost(10) / 10f
+                    val bx = (bin.toFloat() / 31f) * w * scale + offsetX
+                    val bw = (w * scale) / 32f
+                    drawRect(
+                        brush = Brush.radialGradient(
+                            colors = listOf(
+                                NeonCyan.copy(alpha = intensity * 0.25f),
+                                Color.Transparent
+                            ),
+                            center = Offset(bx + bw / 2f, h / 2f),
+                            radius = bw * 1.5f
+                        ),
+                        topLeft = Offset(bx - bw * 0.5f, 0f),
+                        size = Size(bw * 2f, h)
+                    )
+                }
+            }
+
+            // Draw each grain
             for (grain in activeGrains) {
                 val gx = grain.currentXFraction * w * scale + offsetX
-                if (gx !in -10f..(w + 10f)) continue
-    
+                if (gx !in -40f..(w + 40f)) continue
+
                 val alpha = grain.opacity
-    
-                // Grain color based on progress (Cyan to Purple)
-                val hue = if (grain.progress < 0.5f) 185f else 185f + (grain.progress - 0.5f) * 2f * 115f
-                val grainColor = Color.hsv(hue, 0.8f, 1f)
-                
-                // Draw a professional vertical playhead for the grain, similar to HISE / Oi-Grandad
-                // A semi-transparent block representing the grain window
-                drawRect(
-                    color = grainColor.copy(alpha = alpha * 0.15f),
-                    topLeft = Offset(gx - 4f, 0f),
-                    size = Size(8f, h)
+                if (alpha < 0.01f) continue
+
+                // Grain width proportional to duration (min 4px, max 60px)
+                val grainWidth = (grain.durationFraction * 50f + 4f).coerceIn(4f, 60f) * (scale * 0.3f + 0.7f)
+                val halfW = grainWidth / 2f
+
+                // Color: lane-based base + pitch tint
+                val laneIdx = grain.laneIndex.coerceIn(0, 3)
+                val pitchHueShift = when {
+                    grain.pitchRatio > 1.5f -> 30f   // High pitch → warmer
+                    grain.pitchRatio < 0.7f -> -30f  // Low pitch → cooler
+                    else -> 0f
+                }
+                val baseHue = (laneHues[laneIdx] + pitchHueShift).mod(360f)
+                val grainColor = Color.hsv(baseHue, 0.8f, 1f)
+
+                // Envelope shape path (mini window curve inside grain box)
+                val envPath = Path()
+                val envSteps = 16
+                for (step in 0..envSteps) {
+                    val t = step.toFloat() / envSteps
+                    val ex = gx - halfW + t * grainWidth
+                    // Approximate window shape based on type
+                    val envVal = when (grain.windowType) {
+                        0 -> 0.5f * (1f - cos(2f * PI.toFloat() * t)) // Hann
+                        1 -> { // Gaussian
+                            val x = (t - 0.5f) / 0.125f
+                            exp(-0.5f * x * x)
+                        }
+                        2 -> 1f - abs(2f * t - 1f)  // Triangle
+                        3 -> if (t < 0.25f) 0.5f * (1f + cos(PI.toFloat() * (4f * t - 1f)))
+                             else if (t > 0.75f) 0.5f * (1f + cos(PI.toFloat() * (4f * t - 3f)))
+                             else 1f // Tukey
+                        else -> 0.5f * (1f - cos(2f * PI.toFloat() * t)) // default Hann
+                    }
+                    val ey = h * (1f - envVal * 0.7f * alpha) // scale to canvas
+                    if (step == 0) envPath.moveTo(ex, ey) else envPath.lineTo(ex, ey)
+                }
+                // Close path to bottom
+                envPath.lineTo(gx + halfW, h)
+                envPath.lineTo(gx - halfW, h)
+                envPath.close()
+
+                // Filled envelope shape with gradient
+                drawPath(
+                    path = envPath,
+                    brush = Brush.verticalGradient(
+                        colors = listOf(
+                            grainColor.copy(alpha = alpha * 0.4f),
+                            grainColor.copy(alpha = alpha * 0.08f)
+                        ),
+                        startY = h * 0.3f,
+                        endY = h
+                    )
                 )
-                // The sharp playhead line
+                // Envelope outline
+                drawPath(
+                    path = envPath,
+                    color = grainColor.copy(alpha = alpha * 0.7f),
+                    style = Stroke(width = 1.2f)
+                )
+
+                // Center playhead line
                 drawLine(
-                    color = grainColor.copy(alpha = alpha),
-                    start = Offset(gx, 0f),
-                    end = Offset(gx, h),
-                    strokeWidth = 2.5f
+                    color = grainColor.copy(alpha = alpha * 0.9f),
+                    start = Offset(gx, h * 0.05f),
+                    end = Offset(gx, h * 0.95f),
+                    strokeWidth = 1.5f
                 )
+
+                // Bottom position dot
                 drawCircle(
                     color = grainColor.copy(alpha = alpha),
-                    radius = 3.5f,
-                    center = Offset(gx, h - 6f)
+                    radius = 3f,
+                    center = Offset(gx, h - 5f)
                 )
+
+                // Reverse grain indicator (small arrow pointing left)
+                if (grain.isReverse) {
+                    val arrowPath = Path().apply {
+                        moveTo(gx - 2f, 8f)
+                        lineTo(gx - 6f, 12f)
+                        lineTo(gx - 2f, 16f)
+                    }
+                    drawPath(
+                        path = arrowPath,
+                        color = grainColor.copy(alpha = alpha * 0.9f),
+                        style = Stroke(width = 1.5f)
+                    )
+                }
             }
         }
     }

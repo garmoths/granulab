@@ -15,17 +15,17 @@ class MainActivityTest {
     @Test
     fun primaryControlsAndTabsAreReachable() {
         composeRule.onNodeWithText("LOAD YOUR SAMPLE").assertIsDisplayed()
-        composeRule.onNodeWithText("Play").assertIsDisplayed()
-        composeRule.onNodeWithText("PARAMS").assertIsDisplayed()
+        composeRule.onNodeWithText("▶ PLAY").assertIsDisplayed()
+        composeRule.onNodeWithText("SYNTH").assertIsDisplayed()
 
-        composeRule.onNodeWithText("XY PAD").performClick()
+        composeRule.onNodeWithText("GRAIN").performClick()
         composeRule.onNodeWithText("X MAPPING").assertIsDisplayed()
 
         composeRule.onNodeWithText("FX").performClick()
         composeRule.onNodeWithText("FX RACK").assertIsDisplayed()
 
-        composeRule.onNodeWithText("JITTER").performClick()
-        composeRule.onNodeWithText("UNIFORM").assertIsDisplayed()
-        composeRule.onAllNodesWithText("GAUSSIAN")[0].assertIsDisplayed()
+        composeRule.onNodeWithText("DATA").performClick()
+        composeRule.onNodeWithText("SAMPLE LIBRARY").assertIsDisplayed()
+        composeRule.onNodeWithText("IMPORT SAMPLE").assertIsDisplayed()
     }
 }

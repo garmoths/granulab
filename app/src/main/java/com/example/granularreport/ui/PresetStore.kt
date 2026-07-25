@@ -3,6 +3,7 @@ package com.example.granularreport.ui
 import android.content.Context
 import org.json.JSONArray
 import org.json.JSONObject
+import com.example.granularreport.ui.components.EnvelopePoint
 import java.io.File
 import java.util.Locale
 
@@ -79,6 +80,14 @@ class PresetStore(context: Context) {
         root.put("grainWindow", preset.grainWindow.name)
         root.put("reverseProbability", preset.reverseProbability)
         root.put("stereoSpread", preset.stereoSpread)
+        root.put("pitchEnvAmount", preset.pitchEnvAmount)
+        root.put("pitchEnvDecayMs", preset.pitchEnvDecayMs)
+        root.put("bpm", preset.bpm)
+        root.put("tempoSyncEnabled", preset.tempoSyncEnabled)
+        root.put("tempoSubdivision", preset.tempoSubdivision)
+        root.put("tempoHumanize", preset.tempoHumanize)
+        root.put("tempoSwing", preset.tempoSwing)
+        root.put("durationJitter", preset.durationJitter)
         root.put("isHeld", preset.isHeld)
         root.put("xyPadX", preset.xyPadX)
         root.put("xyPadY", preset.xyPadY)
@@ -120,6 +129,17 @@ class PresetStore(context: Context) {
             effects.put(effectObject)
         }
         root.put("fxEffects", effects)
+
+        // Custom window points
+        val windowPoints = JSONArray()
+        preset.customWindowPoints.forEach { pt ->
+            windowPoints.put(JSONObject().apply {
+                put("x", pt.x.toDouble())
+                put("y", pt.y.toDouble())
+                put("curve", pt.curveType)
+            })
+        }
+        root.put("customWindowPoints", windowPoints)
 
         return root.toString(2)
     }
@@ -165,7 +185,9 @@ class PresetStore(context: Context) {
                 }
                 add(
                     FxEffect(
-                        type = FxType.valueOf(effectObject.getString("type")),
+                        type = runCatching {
+                            FxType.valueOf(effectObject.optString("type", FxType.FILTER.name))
+                        }.getOrDefault(FxType.FILTER),
                         isEnabled = effectObject.optBoolean("isEnabled", false),
                         summary = effectObject.optString("summary", ""),
                         params = params
@@ -203,6 +225,14 @@ class PresetStore(context: Context) {
             }.getOrDefault(GrainWindow.HANN),
             reverseProbability = root.optDouble("reverseProbability", 0.0).toFloat(),
             stereoSpread = root.optDouble("stereoSpread", 0.65).toFloat(),
+            pitchEnvAmount = root.optDouble("pitchEnvAmount", 0.0).toFloat(),
+            pitchEnvDecayMs = root.optDouble("pitchEnvDecayMs", 50.0).toFloat(),
+            bpm = root.optDouble("bpm", 120.0).toFloat(),
+            tempoSyncEnabled = root.optBoolean("tempoSyncEnabled", false),
+            tempoSubdivision = root.optDouble("tempoSubdivision", 0.0).toFloat(),
+            tempoHumanize = root.optDouble("tempoHumanize", 0.0).toFloat(),
+            tempoSwing = root.optDouble("tempoSwing", 0.0).toFloat(),
+            durationJitter = root.optDouble("durationJitter", 0.15).toFloat(),
             isHeld = root.optBoolean("isHeld", false),
             xyPadX = root.optDouble("xyPadX", 0.5).toFloat(),
             xyPadY = root.optDouble("xyPadY", 0.5).toFloat(),
@@ -212,14 +242,43 @@ class PresetStore(context: Context) {
                 VoiceMode.valueOf(root.optString("voiceMode", VoiceMode.SINGLE.name))
             }.getOrDefault(VoiceMode.SINGLE),
             voiceLanes = voiceLanes,
-            fxEffects = fxEffects
+            fxEffects = fxEffects,
+            customWindowPoints = runCatching {
+                val pointsArray = root.optJSONArray("customWindowPoints") ?: JSONArray()
+                if (pointsArray.length() > 0) {
+                    buildList {
+                        for (i in 0 until pointsArray.length()) {
+                            val pt = pointsArray.getJSONObject(i)
+                            add(EnvelopePoint(
+                                pt.optDouble("x", 0.0).toFloat(),
+                                pt.optDouble("y", 0.0).toFloat(),
+                                pt.optInt("curve", 0)
+                            ))
+                        }
+                    }
+                } else {
+                    listOf(EnvelopePoint(0f, 0f), EnvelopePoint(0.5f, 1f), EnvelopePoint(1f, 0f))
+                }
+            }.getOrDefault(listOf(EnvelopePoint(0f, 0f), EnvelopePoint(0.5f, 1f), EnvelopePoint(1f, 0f)))
         )
     }
 
     private fun sanitizeName(value: String): String {
-        val cleaned = value.lowercase(Locale.US)
-            .replace(Regex("[^a-z0-9]+"), "_")
+        // Türkçe ve Unicode karakterleri koruyan, dosya sisteminde güvenli isim üretir
+        val transliterated = value
+            .replace('ç', 'c').replace('Ç', 'C')
+            .replace('ğ', 'g').replace('Ğ', 'G')
+            .replace('ı', 'i').replace('I', 'I')
+            .replace('ö', 'o').replace('Ö', 'O')
+            .replace('ş', 's').replace('Ş', 'S')
+            .replace('ü', 'u').replace('Ü', 'U')
+        val cleaned = transliterated
+            .trim()
+            .replace(Regex("[^a-zA-Z0-9 _\\-]+"), "_")
+            .replace(Regex(" +"), "_")
+            .replace(Regex("_+"), "_")
             .trim('_')
-        return if (cleaned.isBlank()) "preset" else cleaned
+            .lowercase(Locale.US)
+        return if (cleaned.isBlank()) "preset" else cleaned.take(60)
     }
 }

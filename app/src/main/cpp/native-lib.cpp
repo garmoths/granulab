@@ -37,6 +37,19 @@ Java_com_example_granularreport_NativeAudioEngine_setVoiceLaneNative(
     engine.setVoiceLane((int)laneIndex, (bool)enabled, (int)sampleIndex, (float)level, (float)pan, (float)pitch, (float)grainSpread);
 }
 
+extern "C" JNIEXPORT void JNICALL
+Java_com_example_granularreport_NativeAudioEngine_setVoiceLaneSamplePolicyNative(
+        JNIEnv* env, jclass /* clazz */, jint laneIndex, jint sampleMin, jint sampleMax,
+        jboolean randomEnabled, jboolean locked) {
+    engine.setVoiceLaneSamplePolicy(
+        (int)laneIndex,
+        (int)sampleMin,
+        (int)sampleMax,
+        (bool)randomEnabled,
+        (bool)locked
+    );
+}
+
 // ── Parametre güncelleme (genişletilmiş ID tabanlı) ───────────────────────
 // 0: GrainSize(ms)   1: Density(Hz)    2: Position(%)    3: Pitch(st)
 // 4: Random(%)       5: Pan(-1..1)     6: WaveSpacing(-300..300)
@@ -78,6 +91,27 @@ Java_com_example_granularreport_NativeAudioEngine_setParameterNative(
         case 30: engine.setFxMix(1, value); break;
         case 31: engine.setFxMix(2, value); break;
         case 32: engine.setFxMix(3, value); break;
+        case 33: engine.setPitchEnvAmount(value); break;
+        case 34: engine.setPitchEnvDecayMs(value); break;
+        case 35: engine.setBpm(value); break;
+        case 36: engine.setTempoSyncEnabled(value > 0.5f); break;
+        case 37: engine.setTempoSubdivision((int)value); break;
+        case 38: engine.setEqLowFreq(value); break;
+        case 39: engine.setEqLowGain(value); break;
+        case 40: engine.setEqMidFreq(value); break;
+        case 41: engine.setEqMidGain(value); break;
+        case 42: engine.setEqMidQ(value); break;
+        case 43: engine.setEqHighFreq(value); break;
+        case 44: engine.setEqHighGain(value); break;
+        case 45: engine.setEqWet(value); break;
+        case 46: engine.setFilterResonance(value); break;
+        case 47: engine.setReverbDamping(value); break;
+        case 48: engine.setTempoHumanize(value); break;
+        case 49: engine.setTempoSwing(value); break;
+        case 50: engine.setDurationJitter(value); break;
+        case 51: engine.setReverbSize(value); break;
+        case 52: engine.setReverbPreDelay(value); break;
+        case 53: engine.setReverbWidth(value); break;
         default: break;
     }
 }
@@ -108,11 +142,49 @@ extern "C" JNIEXPORT jfloatArray JNICALL
 Java_com_example_granularreport_NativeAudioEngine_getActiveGrainsNative(
         JNIEnv* env, jclass /* clazz */) {
     constexpr int maxVisualGrains = 256;
-    std::array<float, maxVisualGrains * 3> snapshot{};
+    std::array<float, maxVisualGrains * 7> snapshot{};
     const int count = engine.copyVisualGrains(snapshot.data(), maxVisualGrains);
-    jfloatArray result = env->NewFloatArray(count * 3);
+    jfloatArray result = env->NewFloatArray(count * 7);
     if (result != nullptr && count > 0) {
-        env->SetFloatArrayRegion(result, 0, count * 3, snapshot.data());
+        env->SetFloatArrayRegion(result, 0, count * 7, snapshot.data());
     }
     return result;
+}
+
+extern "C" JNIEXPORT jfloatArray JNICALL
+Java_com_example_granularreport_NativeAudioEngine_getOutputAnalysisNative(
+        JNIEnv* env, jclass /* clazz */) {
+    constexpr int analysisSize = 512;
+    std::array<float, analysisSize> snapshot{};
+    const int count = engine.copyOutputAnalysis(snapshot.data(), analysisSize);
+    jfloatArray result = env->NewFloatArray(count);
+    if (result != nullptr && count > 0) {
+        env->SetFloatArrayRegion(result, 0, count, snapshot.data());
+    }
+    return result;
+}
+
+// ── Custom Window Envelope ─────────────────────────────────────────────
+extern "C" JNIEXPORT void JNICALL
+Java_com_example_granularreport_NativeAudioEngine_setCustomWindowPointNative(
+        JNIEnv* env, jclass /* clazz */, jint index, jfloat x, jfloat y) {
+    engine.setCustomWindowPoint((int)index, (float)x, (float)y);
+}
+
+extern "C" JNIEXPORT void JNICALL
+Java_com_example_granularreport_NativeAudioEngine_setCustomWindowPointCountNative(
+        JNIEnv* env, jclass /* clazz */, jint count) {
+    engine.setCustomWindowPointCount((int)count);
+}
+
+extern "C" JNIEXPORT void JNICALL
+Java_com_example_granularreport_NativeAudioEngine_rebuildCustomWindowNative(
+        JNIEnv* env, jclass /* clazz */) {
+    engine.rebuildCustomWindowTable();
+}
+
+extern "C" JNIEXPORT void JNICALL
+Java_com_example_granularreport_NativeAudioEngine_setCustomWindowCurveTypeNative(
+        JNIEnv* env, jclass /* clazz */, jint index, jint curveType) {
+    engine.setCustomWindowCurveType((int)index, (int)curveType);
 }

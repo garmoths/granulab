@@ -8,30 +8,30 @@ import androidx.compose.ui.unit.sp
 
 val Typography = Typography(
     displayLarge = TextStyle(
-           fontFamily = FontFamily.Monospace,
+        fontFamily = FontFamily.Monospace,
         fontWeight = FontWeight.Bold,
-        fontSize = 32.sp,
-           letterSpacing = 5.sp,
+        fontSize = 30.sp,
+        letterSpacing = (-0.5).sp,
         color = TextPrimary
     ),
     titleLarge = TextStyle(
-           fontFamily = FontFamily.Monospace,
+        fontFamily = FontFamily.Monospace,
         fontWeight = FontWeight.SemiBold,
         fontSize = 20.sp,
-           letterSpacing = 2.sp,
+        letterSpacing = 1.sp,
         color = TextPrimary
     ),
     bodyMedium = TextStyle(
-           fontFamily = FontFamily.Monospace,
+        fontFamily = FontFamily.SansSerif,
         fontWeight = FontWeight.Normal,
         fontSize = 14.sp,
         color = TextSecondary
     ),
     labelSmall = TextStyle(
-           fontFamily = FontFamily.Monospace,
+        fontFamily = FontFamily.Monospace,
         fontWeight = FontWeight.Medium,
-        fontSize = 11.sp,
-           letterSpacing = 1.5.sp,
+        fontSize = 10.sp,
+        letterSpacing = 1.sp,
         color = TextSecondary
     )
 )

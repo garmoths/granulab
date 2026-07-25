@@ -1,37 +1,76 @@
 package com.example.granularreport.ui.screens
 
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideOutHorizontally
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.example.granularreport.R
+import com.example.granularreport.ui.GrainState
 import com.example.granularreport.ui.GranularViewModel
 import com.example.granularreport.ui.components.WaveformCanvas
+import com.example.granularreport.ui.components.neonPulse
+import com.example.granularreport.ui.components.pressScale
 import com.example.granularreport.ui.theme.*
 
-private enum class SynthTab(val title: String, val short: String) {
-    PARAMS("Parameters", "PARAMS"),
-    XY("XY Pad", "XY PAD"),
-    FX("Effects", "FX"),
-    JITTER("Jitter", "JITTER")
+private enum class SynthTab(val glyph: String) {
+    SYNTH("⌃"),
+    GRAIN("◌"),
+    FX("≋"),
+    DATA("▥")
 }
 
 @Composable
-fun MainSynthScreen(viewModel: GranularViewModel, onPickFile: () -> Unit, onExportRecording: () -> Unit) {
+fun MainSynthScreen(
+    viewModel: GranularViewModel,
+    onPickFile: () -> Unit,
+    onExportRecording: () -> Unit,
+    onShareRecording: () -> Unit = {},
+    onOpenSettings: () -> Unit = {},
+    onImportPreset: () -> Unit = {}
+) {
     val startPosition by viewModel.startPosition.collectAsState()
     val playbackPosition by viewModel.playbackPosition.collectAsState()
     val activeGrains by viewModel.activeGrains.collectAsState()
@@ -45,100 +84,234 @@ fun MainSynthScreen(viewModel: GranularViewModel, onPickFile: () -> Unit, onExpo
     val granular by viewModel.isGranularEnabled.collectAsState()
     val isRecording by viewModel.isRecording.collectAsState()
     val lastRecording by viewModel.lastRecordingPath.collectAsState()
+    val canUndo by viewModel.canUndo.collectAsState()
+    val canRedo by viewModel.canRedo.collectAsState()
+    val errorEvent by viewModel.errorEvent.collectAsState()
+    val context = LocalContext.current
     var selectedTab by rememberSaveable { mutableIntStateOf(0) }
 
-    Column(
-        Modifier.fillMaxSize().background(DeepBlack).windowInsetsPadding(WindowInsets.safeDrawing)
+    Box(
+        Modifier
+            .fillMaxSize()
+            .background(DeepBlack)
+            .windowInsetsPadding(WindowInsets.safeDrawing)
     ) {
-        MobileTopBar(
-            sourceName = fileName.ifBlank { "NO SAMPLE LOADED" },
-            canExport = lastRecording != null && !isRecording,
-            onImport = onPickFile,
-            onReset = viewModel::resetToDefault,
-            onExport = onExportRecording
-        )
+        TechGrid(Modifier.matchParentSize())
+        Column(Modifier.fillMaxSize()) {
+            NeuroTopBar(
+                sourceName = fileName.ifBlank { stringResource(R.string.no_sample_loaded) },
+                isReady = isAudioLoaded,
+                canExport = lastRecording != null && !isRecording,
+                canUndo = canUndo,
+                canRedo = canRedo,
+                onImport = onPickFile,
+                onReset = viewModel::resetToDefault,
+                onExport = onExportRecording,
+                onShare = onShareRecording,
+                onSharePreset = { viewModel.sharePreset(context, fileName.ifBlank { "My Preset" }) },
+                onImportPreset = onImportPreset,
+                onUndo = viewModel::undo,
+                onRedo = viewModel::redo,
+                onOpenSettings = onOpenSettings
+            )
 
-        PlayerCard(
-            modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
-            isAudioLoaded = isAudioLoaded,
-            isLoading = isLoading,
-            isPlaying = isPlaying,
-            isRecording = isRecording,
-            granular = granular,
-            status = statusMessage,
-            startPosition = startPosition,
-            playbackPosition = playbackPosition,
-            playheads = playheads.toInt(),
-            activeGrains = activeGrains,
-            waveformData = waveformData,
-            onStartPositionChange = viewModel::setStartPosition,
-            onImport = onPickFile,
-            onPlay = viewModel::togglePlay,
-            onMode = viewModel::toggleGranularEngine,
-            onRecord = {
-                val shouldExport = isRecording
-                viewModel.toggleRecording()
-                if (shouldExport) onExportRecording()
-            }
-        )
+            TransportPanel(
+                modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+                isAudioLoaded = isAudioLoaded,
+                isLoading = isLoading,
+                isPlaying = isPlaying,
+                isRecording = isRecording,
+                granular = granular,
+                status = statusMessage,
+                startPosition = startPosition,
+                playbackPosition = playbackPosition,
+                playheads = playheads.toInt(),
+                activeGrains = activeGrains,
+                waveformData = waveformData,
+                onStartPositionChange = viewModel::setStartPosition,
+                onImport = onPickFile,
+                onPlay = viewModel::togglePlay,
+                onMode = viewModel::toggleGranularEngine,
+                onRecord = {
+                    val shouldExport = isRecording
+                    viewModel.toggleRecording()
+                    if (shouldExport) onExportRecording()
+                }
+            )
 
-        Box(Modifier.fillMaxWidth().weight(1f)) {
-            when (selectedTab) {
-                0 -> ParamsScreen(viewModel, onPickFile)
-                1 -> XyPadScreen(viewModel)
-                2 -> FxRackScreen(viewModel)
-                else -> JitterVisualizerScreen(viewModel)
+            AnimatedContent(
+                targetState = selectedTab,
+                modifier = Modifier.fillMaxWidth().weight(1f),
+                transitionSpec = {
+                    val forward = targetState > initialState
+                    val dir = if (forward) 1 else -1
+                    (fadeIn(tween(240, easing = FastOutSlowInEasing)) +
+                        slideInHorizontally(tween(280, easing = FastOutSlowInEasing)) { w -> dir * w / 5 }) togetherWith
+                        (fadeOut(tween(160)) +
+                            slideOutHorizontally(tween(280, easing = FastOutSlowInEasing)) { w -> -dir * w / 5 })
+                },
+                label = "screen"
+            ) { tab ->
+                when (tab) {
+                    0 -> ParamsScreen(viewModel, onPickFile)
+                    1 -> XyPadScreen(viewModel)
+                    2 -> FxRackScreen(viewModel)
+                    else -> DataLibraryScreen(viewModel, onPickFile)
+                }
             }
+
+            NeuroNavigation(
+                selected = selectedTab,
+                onSelected = { selectedTab = it }
+            )
         }
+    }
 
-        NavigationBar(containerColor = SurfaceDark, tonalElevation = 0.dp) {
-            SynthTab.values().forEachIndexed { index, tab ->
-                NavigationBarItem(
-                    selected = selectedTab == index,
-                    onClick = { selectedTab = index },
-                    icon = {
-                        Text(
-                            text = when (index) { 0 -> "≋"; 1 -> "◎"; 2 -> "∿"; else -> "⁘" },
-                            fontSize = 18.sp,
-                            fontWeight = FontWeight.Bold
-                        )
-                    },
-                    label = { Text(tab.short, fontSize = 10.sp, maxLines = 1) },
-                    colors = NavigationBarItemDefaults.colors(
-                        selectedIconColor = NeonPurple,
-                        selectedTextColor = TextPrimary,
-                        indicatorColor = NeonPurpleDim,
-                        unselectedIconColor = TextMuted,
-                        unselectedTextColor = TextMuted
-                    )
+    // Error Dialog
+    errorEvent?.let { error ->
+        AlertDialog(
+            onDismissRequest = { viewModel.dismissError() },
+            title = {
+                Text(
+                    error.title,
+                    color = Color(0xFFFF6B6B),
+                    fontFamily = FontFamily.Monospace,
+                    fontWeight = FontWeight.Bold,
+                    fontSize = 14.sp
                 )
-            }
+            },
+            text = {
+                Text(error.body, color = TextPrimary, fontSize = 12.sp, lineHeight = 18.sp)
+            },
+            confirmButton = {
+                TextButton(onClick = { viewModel.dismissError() }) {
+                    Text(stringResource(R.string.error_dialog_dismiss), color = NeonCyan)
+                }
+            },
+            containerColor = SurfaceDark,
+            shape = RoundedCornerShape(12.dp)
+        )
+    }
+}
+
+@Composable
+private fun TechGrid(modifier: Modifier = Modifier) {
+    Canvas(modifier) {
+        val grid = Color.White.copy(alpha = .025f)
+        val step = 32.dp.toPx()
+        var x = 0f
+        while (x < size.width) {
+            drawLine(grid, Offset(x, 0f), Offset(x, size.height), 1f)
+            x += step
+        }
+        var y = 0f
+        while (y < size.height) {
+            drawLine(grid, Offset(0f, y), Offset(size.width, y), 1f)
+            y += step
         }
     }
 }
 
 @Composable
-private fun MobileTopBar(sourceName: String, canExport: Boolean, onImport: () -> Unit, onReset: () -> Unit, onExport: () -> Unit) {
+private fun NeuroTopBar(
+    sourceName: String,
+    isReady: Boolean,
+    canExport: Boolean,
+    canUndo: Boolean,
+    canRedo: Boolean,
+    onImport: () -> Unit,
+    onReset: () -> Unit,
+    onExport: () -> Unit,
+    onShare: () -> Unit,
+    onSharePreset: () -> Unit,
+    onImportPreset: () -> Unit,
+    onUndo: () -> Unit,
+    onRedo: () -> Unit,
+    onOpenSettings: () -> Unit
+) {
     var expanded by remember { mutableStateOf(false) }
-    Surface(color = DeepBlack) {
+    Surface(color = SurfaceDark.copy(alpha = .92f), border = BorderStroke(1.dp, Color.White.copy(alpha = .08f))) {
         Row(
-            Modifier.fillMaxWidth().height(56.dp).padding(start = 16.dp, end = 8.dp),
+            Modifier.fillMaxWidth().height(62.dp).padding(start = 12.dp, end = 8.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
+            Image(
+                painter = painterResource(R.drawable.logo_full),
+                contentDescription = "Granulab Logo",
+                modifier = Modifier.height(28.dp),
+                contentScale = ContentScale.Inside
+            )
+            Spacer(Modifier.width(10.dp))
             Column(Modifier.weight(1f)) {
-                Text("Granulab", color = TextPrimary, fontSize = 20.sp, fontWeight = FontWeight.Bold)
-                Text(sourceName, color = TextMuted, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Text(
+                    sourceName.uppercase(),
+                    color = TextMuted,
+                    fontFamily = FontFamily.Monospace,
+                    fontSize = 9.sp,
+                    letterSpacing = .8.sp,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
             }
+            Column(horizontalAlignment = Alignment.End) {
+                Text(stringResource(R.string.master_logic), color = TextMuted, fontFamily = FontFamily.Monospace, fontSize = 8.sp)
+                PulsingStatus(if (isReady) stringResource(R.string.source_ready) else stringResource(R.string.awaiting_audio), isReady)
+            }
+            // Undo/Redo
+            Text(
+                stringResource(R.string.btn_undo),
+                color = if (canUndo) NeonCyan else TextMuted.copy(alpha = 0.3f),
+                fontSize = 18.sp,
+                modifier = Modifier
+                    .clickable(enabled = canUndo) { onUndo() }
+                    .padding(horizontal = 4.dp)
+            )
+            Text(
+                stringResource(R.string.btn_redo),
+                color = if (canRedo) NeonCyan else TextMuted.copy(alpha = 0.3f),
+                fontSize = 18.sp,
+                modifier = Modifier
+                    .clickable(enabled = canRedo) { onRedo() }
+                    .padding(horizontal = 4.dp)
+            )
             Box {
-                Box(
-                    Modifier.size(48.dp).clickable(role = Role.Button) { expanded = true }
-                        .semantics { contentDescription = "More options"; role = Role.Button },
-                    contentAlignment = Alignment.Center
-                ) { Text("⋮", color = TextPrimary, fontSize = 26.sp) }
-                DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
-                    DropdownMenuItem(text = { Text("Import sample") }, onClick = { expanded = false; onImport() })
-                    DropdownMenuItem(text = { Text("Reset parameters") }, onClick = { expanded = false; onReset() })
-                    DropdownMenuItem(text = { Text("Export last recording") }, enabled = canExport, onClick = { expanded = false; onExport() })
+                IconButton(
+                    onClick = { expanded = true },
+                    modifier = Modifier.semantics { contentDescription = "More options" }
+                ) {
+                    Text("⚙", color = TextSecondary, fontSize = 20.sp)
+                }
+                DropdownMenu(
+                    expanded = expanded,
+                    onDismissRequest = { expanded = false },
+                    modifier = Modifier.background(SurfaceLight)
+                ) {
+                    DropdownMenuItem(text = { Text(stringResource(R.string.import_sample)) }, onClick = { expanded = false; onImport() })
+                    DropdownMenuItem(text = { Text(stringResource(R.string.reset_parameters)) }, onClick = { expanded = false; onReset() })
+                    DropdownMenuItem(
+                        text = { Text(stringResource(R.string.export_last_recording)) },
+                        enabled = canExport,
+                        onClick = { expanded = false; onExport() }
+                    )
+                    DropdownMenuItem(
+                        text = { Text(stringResource(R.string.btn_share)) },
+                        enabled = canExport,
+                        onClick = { expanded = false; onShare() }
+                    )
+                    Divider(color = BorderColor)
+                    DropdownMenuItem(
+                        text = { Text(stringResource(R.string.share_preset)) },
+                        onClick = { expanded = false; onSharePreset() }
+                    )
+                    DropdownMenuItem(
+                        text = { Text(stringResource(R.string.import_preset)) },
+                        onClick = { expanded = false; onImportPreset() }
+                    )
+                    Divider(color = BorderColor)
+                    DropdownMenuItem(
+                        text = { Text(stringResource(R.string.menu_settings)) },
+                        onClick = { expanded = false; onOpenSettings() }
+                    )
                 }
             }
         }
@@ -146,7 +319,26 @@ private fun MobileTopBar(sourceName: String, canExport: Boolean, onImport: () ->
 }
 
 @Composable
-private fun PlayerCard(
+private fun PulsingStatus(text: String, active: Boolean) {
+    val transition = rememberInfiniteTransition(label = "statusPulse")
+    val alpha by transition.animateFloat(
+        initialValue = if (active) .55f else .7f,
+        targetValue = 1f,
+        animationSpec = infiniteRepeatable(tween(1100), RepeatMode.Reverse),
+        label = "statusAlpha"
+    )
+    Text(
+        text,
+        color = (if (active) NeonCyan else TextMuted).copy(alpha = alpha),
+        fontFamily = FontFamily.Monospace,
+        fontSize = 9.sp,
+        fontWeight = FontWeight.Bold,
+        letterSpacing = .8.sp
+    )
+}
+
+@Composable
+private fun TransportPanel(
     modifier: Modifier,
     isAudioLoaded: Boolean,
     isLoading: Boolean,
@@ -157,7 +349,7 @@ private fun PlayerCard(
     startPosition: Float,
     playbackPosition: Float,
     playheads: Int,
-    activeGrains: List<com.example.granularreport.ui.GrainState>,
+    activeGrains: List<GrainState>,
     waveformData: FloatArray?,
     onStartPositionChange: (Float) -> Unit,
     onImport: () -> Unit,
@@ -165,10 +357,34 @@ private fun PlayerCard(
     onMode: () -> Unit,
     onRecord: () -> Unit
 ) {
-    Surface(modifier = modifier.fillMaxWidth(), color = SurfaceDark, shape = RoundedCornerShape(16.dp), border = BorderStroke(1.dp, BorderColor)) {
+    val loadSampleLabel = stringResource(R.string.load_your_sample_cd)
+    Surface(
+        modifier = modifier.fillMaxWidth(),
+        color = SurfaceDark.copy(alpha = .88f),
+        shape = RoundedCornerShape(5.dp),
+        border = BorderStroke(1.dp, Color.White.copy(alpha = .09f))
+    ) {
         Column(Modifier.padding(10.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                Text(
+                    stringResource(R.string.signal_monitor),
+                    color = NeonPink,
+                    fontFamily = FontFamily.Monospace,
+                    fontSize = 9.sp,
+                    fontWeight = FontWeight.Bold,
+                    letterSpacing = 1.5.sp
+                )
+                Spacer(Modifier.weight(1f))
+                Text(
+                    if (granular) stringResource(R.string.granular_engine) else stringResource(R.string.loop_engine),
+                    color = NeonCyan,
+                    fontFamily = FontFamily.Monospace,
+                    fontSize = 9.sp
+                )
+            }
             Box(
-                Modifier.fillMaxWidth().height(76.dp).background(DeepBlack, RoundedCornerShape(10.dp))
+                Modifier.fillMaxWidth().height(72.dp)
+                    .background(DeepBlack.copy(alpha = .85f), RoundedCornerShape(3.dp))
                     .then(
                         if (!isAudioLoaded) Modifier.clickable(
                             enabled = !isLoading,
@@ -177,7 +393,7 @@ private fun PlayerCard(
                         ) else Modifier
                     )
                     .semantics {
-                        if (!isAudioLoaded) contentDescription = "Load your sample"
+                        if (!isAudioLoaded) contentDescription = loadSampleLabel
                     },
                 contentAlignment = Alignment.Center
             ) {
@@ -197,44 +413,71 @@ private fun PlayerCard(
                     TextButton(
                         onClick = onImport,
                         modifier = Modifier.align(Alignment.TopEnd),
-                        contentPadding = PaddingValues(horizontal = 10.dp, vertical = 0.dp)
+                        contentPadding = PaddingValues(horizontal = 8.dp, vertical = 0.dp)
                     ) {
-                        Text("CHANGE", color = TextPrimary, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                        Text(stringResource(R.string.btn_change), color = NeonCyanBright, fontSize = 9.sp, fontFamily = FontFamily.Monospace)
                     }
                 } else {
+                    val promptTransition = rememberInfiniteTransition(label = "loadPrompt")
+                    val promptAlpha by promptTransition.animateFloat(
+                        initialValue = if (isLoading) 1f else .45f,
+                        targetValue = 1f,
+                        animationSpec = infiniteRepeatable(
+                            tween(if (isLoading) 650 else 1300, easing = FastOutSlowInEasing),
+                            RepeatMode.Reverse
+                        ),
+                        label = "loadPromptAlpha"
+                    )
                     Column(horizontalAlignment = Alignment.CenterHorizontally) {
                         Text(
-                            if (isLoading) "LOADING AUDIO…" else "LOAD YOUR SAMPLE",
-                            color = NeonCyan,
-                            fontSize = 14.sp,
-                            fontWeight = FontWeight.Bold
+                            if (isLoading) stringResource(R.string.decoding_audio) else stringResource(R.string.load_your_sample),
+                            color = NeonCyan.copy(alpha = promptAlpha),
+                            fontFamily = FontFamily.Monospace,
+                            fontSize = 12.sp,
+                            fontWeight = FontWeight.Bold,
+                            letterSpacing = 1.sp
                         )
-                        Text(
-                            "WAV · MP3 · FLAC · M4A · AAC · OGG · OPUS",
-                            color = TextMuted,
-                            fontSize = 10.sp
-                        )
+                        Text(stringResource(R.string.supported_formats), color = TextMuted, fontSize = 8.sp)
                     }
                 }
             }
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                MobileAction(
-                    label = if (isPlaying) "Stop" else "Play",
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                TechAction(
+                    label = if (isPlaying) stringResource(R.string.btn_stop) else stringResource(R.string.btn_play),
                     modifier = Modifier.weight(1f),
                     primary = true,
                     enabled = isAudioLoaded,
                     onClick = onPlay
                 )
-                MobileAction(label = if (granular) "Granular" else "Loop", modifier = Modifier.weight(1f), active = granular, onClick = onMode)
-                MobileAction(label = if (isRecording) "Stop & Export" else "Record WAV", modifier = Modifier.weight(1f), active = isRecording, enabled = isPlaying, onClick = onRecord)
+                TechAction(
+                    label = if (granular) stringResource(R.string.btn_grain) else stringResource(R.string.btn_loop),
+                    modifier = Modifier.weight(1f),
+                    active = granular,
+                    onClick = onMode
+                )
+                TechAction(
+                    label = if (isRecording) stringResource(R.string.btn_export) else stringResource(R.string.btn_rec_wav),
+                    modifier = Modifier.weight(1f),
+                    active = isRecording,
+                    enabled = isPlaying,
+                    onClick = onRecord
+                )
             }
-            Text(status, color = if (isPlaying) NeonCyan else TextSecondary, fontSize = 12.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
+            Text(
+                status.uppercase(),
+                color = if (isPlaying) NeonCyan else TextMuted,
+                fontFamily = FontFamily.Monospace,
+                fontSize = 9.sp,
+                letterSpacing = .5.sp,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
         }
     }
 }
 
 @Composable
-private fun MobileAction(
+private fun TechAction(
     label: String,
     modifier: Modifier = Modifier,
     primary: Boolean = false,
@@ -245,14 +488,105 @@ private fun MobileAction(
     Button(
         onClick = onClick,
         enabled = enabled,
-        modifier = modifier.height(48.dp),
-        shape = RoundedCornerShape(12.dp),
-        contentPadding = PaddingValues(horizontal = 8.dp),
+        modifier = modifier
+            .heightIn(min = 44.dp)
+            .neonPulse(if (active) NeonPink else NeonCyan, enabled = enabled && (active || primary))
+            .pressScale(enabled = enabled),
+        shape = RoundedCornerShape(3.dp),
+        border = BorderStroke(1.dp, if (active || primary) NeonCyan.copy(alpha = .65f) else BorderColor),
+        contentPadding = PaddingValues(horizontal = 5.dp),
         colors = ButtonDefaults.buttonColors(
-            containerColor = when { active -> NeonPink; primary -> NeonPurple; else -> SurfaceMid },
-            contentColor = when { active || primary -> DeepBlack; else -> TextPrimary },
+            containerColor = when {
+                active -> NeonPink
+                primary -> NeonCyan
+                else -> SurfaceMid
+            },
+            contentColor = if (active || primary) DeepBlack else TextPrimary,
             disabledContainerColor = SurfaceMid.copy(alpha = .5f),
             disabledContentColor = TextMuted
         )
-    ) { Text(label, fontSize = 12.sp, fontWeight = FontWeight.SemiBold, maxLines = 1) }
+    ) {
+        Text(label, fontFamily = FontFamily.Monospace, fontSize = 9.sp, fontWeight = FontWeight.Bold, maxLines = 1)
+    }
+}
+
+@Composable
+private fun NeuroNavigation(selected: Int, onSelected: (Int) -> Unit) {
+    Surface(
+        color = Color(0xF20E0E10),
+        border = BorderStroke(1.dp, Color.White.copy(alpha = .1f))
+    ) {
+        Row(Modifier.fillMaxWidth().height(64.dp)) {
+            val tabLabels = listOf(
+                stringResource(R.string.tab_synth),
+                stringResource(R.string.tab_grain),
+                stringResource(R.string.tab_fx),
+                stringResource(R.string.tab_data)
+            )
+            SynthTab.values().forEachIndexed { index, tab ->
+                val active = index == selected
+                val glyphColor by animateColorAsState(
+                    targetValue = if (active) NeonCyan else TextMuted,
+                    animationSpec = tween(280),
+                    label = "navGlyphColor"
+                )
+                val labelColor by animateColorAsState(
+                    targetValue = if (active) NeonCyanBright else TextMuted,
+                    animationSpec = tween(280),
+                    label = "navLabelColor"
+                )
+                val glyphScale by animateFloatAsState(
+                    targetValue = if (active) 1.18f else 1f,
+                    animationSpec = spring(
+                        dampingRatio = Spring.DampingRatioMediumBouncy,
+                        stiffness = Spring.StiffnessMediumLow
+                    ),
+                    label = "navGlyphScale"
+                )
+                val indicatorWidth by animateDpAsState(
+                    targetValue = if (active) 28.dp else 0.dp,
+                    animationSpec = spring(
+                        dampingRatio = Spring.DampingRatioLowBouncy,
+                        stiffness = Spring.StiffnessMediumLow
+                    ),
+                    label = "navIndicator"
+                )
+                Column(
+                    Modifier
+                        .weight(1f)
+                        .fillMaxHeight()
+                        .clickable(role = Role.Tab) { onSelected(index) }
+                        .semantics { contentDescription = "${tabLabels[index]} tab"; role = Role.Tab },
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.Center
+                ) {
+                    Text(
+                        tab.glyph,
+                        color = glyphColor,
+                        fontSize = 19.sp,
+                        modifier = Modifier.graphicsLayer {
+                            scaleX = glyphScale
+                            scaleY = glyphScale
+                        }
+                    )
+                    Spacer(Modifier.height(2.dp))
+                    Text(
+                        tabLabels[index],
+                        color = labelColor,
+                        fontFamily = FontFamily.Monospace,
+                        fontSize = 9.sp,
+                        fontWeight = FontWeight.Bold,
+                        letterSpacing = 1.sp
+                    )
+                    Spacer(Modifier.height(5.dp))
+                    Box(
+                        Modifier
+                            .width(indicatorWidth)
+                            .height(2.dp)
+                            .background(NeonCyan)
+                    )
+                }
+            }
+        }
+    }
 }

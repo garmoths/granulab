@@ -5,15 +5,18 @@ import androidx.compose.material3.darkColorScheme
 import androidx.compose.runtime.Composable
 
 private val DarkColorScheme = darkColorScheme(
-    primary          = NeonCyan,
+    primary          = NeonCyanBright,
     onPrimary        = DeepBlack,
-    primaryContainer = NeonPurple,
+    primaryContainer = NeonCyan,
     secondary        = NeonPink,
     background       = DeepBlack,
     surface          = SurfaceDark,
+    surfaceVariant   = SurfaceLight,
     onBackground     = TextPrimary,
     onSurface        = TextPrimary,
-    outline          = BorderColor
+    onSurfaceVariant = TextSecondary,
+    outline          = BorderColor,
+    error            = ErrorRed
 )
 
 @Composable

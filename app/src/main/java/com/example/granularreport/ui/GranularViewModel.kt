@@ -2,6 +2,7 @@ package com.example.granularreport.ui
 
 import android.app.Application
 import android.content.Context
+import android.content.Intent
 import android.media.AudioAttributes
 import android.media.AudioFocusRequest
 import android.media.AudioManager
@@ -22,7 +23,20 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlin.random.Random
+import kotlin.math.PI
+import kotlin.math.cos
+import kotlin.math.ln
+import kotlin.math.log10
+import kotlin.math.sin
+import kotlin.math.sqrt
 
+import com.example.granularreport.ui.components.EnvelopePoint
+import com.example.granularreport.R
+import com.example.granularreport.data.FactorySamplePack
+import com.example.granularreport.analytics.AnalyticsTracker
+import com.example.granularreport.midi.MidiController
+import com.example.granularreport.midi.MidiMapping
+import com.example.granularreport.midi.MidiDeviceInfo
 import java.io.File
 import java.text.SimpleDateFormat
 import java.util.Date
@@ -34,6 +48,19 @@ data class AudioLoadResult(
     val fileName: String
 )
 
+data class SampleBankEntry(
+    val slot: Int,
+    val fileName: String,
+    val sampleRate: Int,
+    val durationSeconds: Float,
+    val sampleCount: Int
+)
+
+data class ErrorEvent(
+    val title: String,
+    val body: String
+)
+
 class GranularViewModel(application: Application) : AndroidViewModel(application) {
 
     // ── Ses dosyası durumu ────────────────────────────────────────────────
@@ -43,13 +70,17 @@ class GranularViewModel(application: Application) : AndroidViewModel(application
     private val _loadedFileName  = MutableStateFlow("")
     val loadedFileName: StateFlow<String> = _loadedFileName.asStateFlow()
 
+    private val _sampleBank = MutableStateFlow<List<SampleBankEntry>>(emptyList())
+    val sampleBank: StateFlow<List<SampleBankEntry>> = _sampleBank.asStateFlow()
+    private var sampleWaveformPreviews: List<FloatArray> = emptyList()
+
     private val _waveformData    = MutableStateFlow<FloatArray?>(null)
     val waveformData: StateFlow<FloatArray?> = _waveformData.asStateFlow()
 
     private val _isPlaying       = MutableStateFlow(false)
     val isPlaying: StateFlow<Boolean> = _isPlaying.asStateFlow()
 
-    private val _statusMessage = MutableStateFlow("Bir veya daha fazla ses dosyası yükleyin")
+    private val _statusMessage = MutableStateFlow("")
     val statusMessage: StateFlow<String> = _statusMessage.asStateFlow()
 
     private val _isLoading = MutableStateFlow(false)
@@ -170,13 +201,53 @@ class GranularViewModel(application: Application) : AndroidViewModel(application
     private val _stereoSpread = MutableStateFlow(.65f)
     val stereoSpread: StateFlow<Float> = _stereoSpread.asStateFlow()
 
+    // Per-Grain Pitch Envelope
+    private val _pitchEnvAmount = MutableStateFlow(0f)   // 0..24 semitones
+    val pitchEnvAmount: StateFlow<Float> = _pitchEnvAmount.asStateFlow()
+    private val _pitchEnvDecayMs = MutableStateFlow(50f) // 1..500 ms
+    val pitchEnvDecayMs: StateFlow<Float> = _pitchEnvDecayMs.asStateFlow()
+
+    // Custom Window Envelope
+    private val _customWindowPoints = MutableStateFlow(
+        listOf(EnvelopePoint(0f, 0f), EnvelopePoint(0.5f, 1f), EnvelopePoint(1f, 0f))
+    )
+    val customWindowPoints: StateFlow<List<EnvelopePoint>> = _customWindowPoints.asStateFlow()
+
+    // Tempo-Synced Granulation
+    private val _bpm = MutableStateFlow(120f)
+    val bpm: StateFlow<Float> = _bpm.asStateFlow()
+    private val _tempoSyncEnabled = MutableStateFlow(false)
+    val tempoSyncEnabled: StateFlow<Boolean> = _tempoSyncEnabled.asStateFlow()
+    private val _tempoSubdivision = MutableStateFlow(0f) // 0=1/4, 1=1/8, 2=1/16, 3=1/32, 4=1/4T, 5=1/8T, 6=1/16T
+    val tempoSubdivision: StateFlow<Float> = _tempoSubdivision.asStateFlow()
+
+    // Tempo Humanize & Swing
+    private val _tempoHumanize = MutableStateFlow(0f)
+    val tempoHumanize: StateFlow<Float> = _tempoHumanize.asStateFlow()
+    private val _tempoSwing = MutableStateFlow(0f)
+    val tempoSwing: StateFlow<Float> = _tempoSwing.asStateFlow()
+
+    // Grain Duration Jitter
+    private val _durationJitter = MutableStateFlow(0.15f)
+    val durationJitter: StateFlow<Float> = _durationJitter.asStateFlow()
+
     // ── Görsel grain animasyonu ───────────────────────────────────────────
     private val _activeGrains    = MutableStateFlow<List<GrainState>>(emptyList())
     val activeGrains: StateFlow<List<GrainState>> = _activeGrains.asStateFlow()
 
+    private val _outputWaveform = MutableStateFlow(FloatArray(0))
+    val outputWaveform: StateFlow<FloatArray> = _outputWaveform.asStateFlow()
+
+    private val _outputSpectrum = MutableStateFlow(FloatArray(32))
+    val outputSpectrum: StateFlow<FloatArray> = _outputSpectrum.asStateFlow()
+
     private var visualSyncJob: Job? = null
     private var transportJob: Job? = null  // İlerleyen okuma kafası
+    private var transportSeekRequest: Float? = null
     private var savedPreset: SynthPreset? = null
+    // Ses bankası boşken yüklenen bir preset'in voice-lane sample atamaları burada
+    // saklanır; ses yüklendiğinde gerçek bank boyutuna göre uygulanır.
+    private var pendingPresetLanes: List<VoiceLane>? = null
     private val presetStore = PresetStore(application.applicationContext)
     private val audioManager = application.getSystemService(Context.AUDIO_SERVICE) as? AudioManager
     private val audioFocusListener = AudioManager.OnAudioFocusChangeListener { change ->
@@ -189,6 +260,9 @@ class GranularViewModel(application: Application) : AndroidViewModel(application
                 NativeAudioEngine.setParameter(NativeAudioEngine.PARAM_VOLUME, _volume.value)
         }
     }
+    // Helper for localized strings from ViewModel (non-composable context)
+    private fun str(resId: Int): String = getApplication<Application>().getString(resId)
+    private fun str(resId: Int, vararg args: Any): String = getApplication<Application>().getString(resId, *args)
     private var focusRequest: AudioFocusRequest? = null
 
     private val _hasSavedPreset = MutableStateFlow(false)
@@ -197,7 +271,69 @@ class GranularViewModel(application: Application) : AndroidViewModel(application
     private val _presetList = MutableStateFlow<List<PresetEntry>>(emptyList())
     val presetList: StateFlow<List<PresetEntry>> = _presetList.asStateFlow()
 
+    // MIDI Controller
+    private val midiController = MidiController(application.applicationContext)
+    val midiMappings = midiController.mappings
+    val midiDevices = midiController.availableDevices
+    val midiConnectedDevice = midiController.connectedDeviceName
+    val midiIsLearnMode = midiController.isLearnMode
+
+    // Macro Controls (4 knobs, each can drive multiple parameters)
+    private val _macroValues = MutableStateFlow(FloatArray(4) { 0.5f })
+    val macroValues: StateFlow<FloatArray> = _macroValues.asStateFlow()
+    private val _macroBindings = MutableStateFlow(List(4) { emptyList<MacroBinding>() })
+    val macroBindings: StateFlow<List<List<MacroBinding>>> = _macroBindings.asStateFlow()
+
+    // A/B Preset Comparison
+    private var _snapshotA: SynthPreset? = null
+    private var _snapshotB: SynthPreset? = null
+    private var _showingB = false
+    private val _isComparing = MutableStateFlow(false)
+    val isComparing: StateFlow<Boolean> = _isComparing.asStateFlow()
+    private val _comparisonPresetName = MutableStateFlow("")
+    val comparisonPresetName: StateFlow<String> = _comparisonPresetName.asStateFlow()
+
+    // ── Undo/Redo History ────────────────────────────────────────────────
+    private val undoStack = ArrayDeque<SynthPreset>()
+    private val redoStack = ArrayDeque<SynthPreset>()
+    private val _canUndo = MutableStateFlow(false)
+    val canUndo: StateFlow<Boolean> = _canUndo.asStateFlow()
+    private val _canRedo = MutableStateFlow(false)
+    val canRedo: StateFlow<Boolean> = _canRedo.asStateFlow()
+    private var undoDebounceJob: Job? = null
+    private var lastUndoSnapshot: SynthPreset? = null
+    private companion object { const val MAX_UNDO = 30 }
+
+    // ── Error Dialog ─────────────────────────────────────────────────────
+    private val _errorEvent = MutableStateFlow<ErrorEvent?>(null)
+    val errorEvent: StateFlow<ErrorEvent?> = _errorEvent.asStateFlow()
+
+    fun dismissError() { _errorEvent.value = null }
+
     init {
+        // Initialize MIDI
+        midiController.onNoteOn = { note, velocity ->
+            // Map note to pitch (C3=48 is center, 0 semitones)
+            val pitchOffset = (note - 48).toFloat()
+            setPitch(pitchOffset.coerceIn(-24f, 24f))
+            // Map velocity to volume
+            val velocityGain = velocity / 127f
+            NativeAudioEngine.setParameter(NativeAudioEngine.PARAM_VOLUME, _volume.value * velocityGain)
+            // Trigger playback if not already playing
+            if (!_isPlaying.value && _isAudioLoaded.value) {
+                viewModelScope.launch { startPlayback() }
+            }
+        }
+        midiController.onNoteOff = { _ ->
+            // Trigger master release
+            NativeAudioEngine.setParameter(NativeAudioEngine.PARAM_RELEASE, 50f)
+        }
+        midiController.onParamUpdate = { paramId, value ->
+            NativeAudioEngine.setParameter(paramId, value)
+        }
+        midiController.initialize()
+        loadMacroBindings()
+
         refreshPresetList()
         val storedPreset = presetStore.load()
         storedPreset?.let { preset ->
@@ -210,14 +346,20 @@ class GranularViewModel(application: Application) : AndroidViewModel(application
         clearAudioBank()
         _isAudioLoaded.value = false
         _loadedFileName.value = ""
+        _sampleBank.value = emptyList()
+        sampleWaveformPreviews = emptyList()
         _waveformData.value = null
-        _statusMessage.value = "Load your sample · WAV, MP3, FLAC, M4A, AAC, OGG, OPUS"
+        _statusMessage.value = str(R.string.status_initial)
         _hasSavedPreset.value = presetStore.exists()
+        // Initial undo checkpoint
+        val initialSnapshot = capturePreset()
+        undoStack.add(initialSnapshot)
+        lastUndoSnapshot = initialSnapshot
     }
 
     private fun clearAudioBank() {
         for (index in 0 until 64) {
-            NativeAudioEngine.loadAudioDataToBank(index, FloatArray(0), 44100)
+            NativeAudioEngine.loadAudioDataToBank(index, FloatArray(0), 48000)
         }
         val lanes = _voiceLanes.value.map { it.copy(sampleMin = 1, sampleMax = 1, sampleIndex = 1) }
         _voiceLanes.value = lanes
@@ -250,6 +392,15 @@ class GranularViewModel(application: Application) : AndroidViewModel(application
             grainWindow = _grainWindow.value,
             reverseProbability = _reverseProbability.value,
             stereoSpread = _stereoSpread.value,
+            pitchEnvAmount = _pitchEnvAmount.value,
+            pitchEnvDecayMs = _pitchEnvDecayMs.value,
+            bpm = _bpm.value,
+            tempoSyncEnabled = _tempoSyncEnabled.value,
+            tempoSubdivision = _tempoSubdivision.value,
+            tempoHumanize = _tempoHumanize.value,
+            tempoSwing = _tempoSwing.value,
+            durationJitter = _durationJitter.value,
+            customWindowPoints = _customWindowPoints.value.map { EnvelopePoint(it.x, it.y, it.curveType) },
             isHeld = _isHeld.value,
             xyPadX = _xyPadX.value,
             xyPadY = _xyPadY.value,
@@ -262,8 +413,6 @@ class GranularViewModel(application: Application) : AndroidViewModel(application
     }
 
     fun applyPreset(preset: SynthPreset) {
-        _loadedFileName.value = preset.sourceName
-        _playbackPosition.value = preset.playbackPosition.coerceIn(0f, 1f)
         setStartPosition(preset.startPosition)
         setGrainSizeMs(preset.grainSizeMs)
         setDensity(preset.density)
@@ -287,13 +436,45 @@ class GranularViewModel(application: Application) : AndroidViewModel(application
         setGrainWindow(preset.grainWindow)
         setReverseProbability(preset.reverseProbability)
         setStereoSpread(preset.stereoSpread)
+        setPitchEnvAmount(preset.pitchEnvAmount)
+        setPitchEnvDecayMs(preset.pitchEnvDecayMs)
+        setBpm(preset.bpm)
+        setTempoSyncEnabled(preset.tempoSyncEnabled)
+        setTempoSubdivision(preset.tempoSubdivision)
+        setTempoHumanize(preset.tempoHumanize)
+        setTempoSwing(preset.tempoSwing)
+        setDurationJitter(preset.durationJitter)
+        setCustomWindowPoints(preset.customWindowPoints)
         setHeld(preset.isHeld)
         setXMapping(preset.xMapping)
         setYMapping(preset.yMapping)
         _voiceMode.value = preset.voiceMode
-        val lanes = preset.voiceLanes.ifEmpty { defaultVoiceLanes() }
-        _voiceLanes.value = lanes
-        syncVoiceLanesToEngine(lanes)
+        val presetLanes = preset.voiceLanes.ifEmpty { defaultVoiceLanes() }
+        if (_sampleBank.value.isEmpty()) {
+            // Henüz ses yüklenmedi: preset'in kanal (sample) atamalarını olduğu gibi
+            // koru ve ses yüklendiğinde uygulanmak üzere beklet. Boş bankta 1'e
+            // çökertilirse "veri" ve "sint" preseti arasındaki farklar kaybolurdu.
+            pendingPresetLanes = presetLanes
+            val lanes = presetLanes.map { lane ->
+                lane.copy(sampleMin = 1, sampleMax = 1, sampleIndex = 1)
+            }
+            _voiceLanes.value = lanes
+            syncVoiceLanesToEngine(lanes)
+        } else {
+            pendingPresetLanes = null
+            val availableSlots = _sampleBank.value.size.coerceAtLeast(1)
+            val lanes = presetLanes.map { lane ->
+                val minimum = lane.sampleMin.coerceIn(1, availableSlots)
+                val maximum = lane.sampleMax.coerceIn(minimum, availableSlots)
+                lane.copy(
+                    sampleMin = minimum,
+                    sampleMax = maximum,
+                    sampleIndex = lane.sampleIndex.coerceIn(minimum, maximum)
+                )
+            }
+            _voiceLanes.value = lanes
+            syncVoiceLanesToEngine(lanes)
+        }
 
         // Restoring the pad cursor must not overwrite the parameter values
         // that were just restored from the preset. Mapping is applied only
@@ -312,11 +493,16 @@ class GranularViewModel(application: Application) : AndroidViewModel(application
     }
 
     fun saveCurrentPreset() {
+        val name = "Preset ${presetList.value.size + 1}"
+        saveCurrentPreset(name)
+    }
+
+    fun saveCurrentPreset(name: String) {
         savedPreset = capturePreset()
         _hasSavedPreset.value = savedPreset != null
-        savedPreset?.let { presetStore.save(it, "Preset ${presetList.value.size + 1}") }
+        savedPreset?.let { presetStore.save(it, name) }
         refreshPresetList()
-        _statusMessage.value = "Preset kaydedildi"
+        _statusMessage.value = str(R.string.status_preset_saved, name)
     }
 
     fun recallSavedPreset() {
@@ -324,7 +510,7 @@ class GranularViewModel(application: Application) : AndroidViewModel(application
         preset?.let {
             savedPreset = it
             applyPreset(it)
-            _statusMessage.value = "Preset yüklendi"
+            _statusMessage.value = str(R.string.status_preset_loaded)
         }
     }
 
@@ -342,6 +528,28 @@ class GranularViewModel(application: Application) : AndroidViewModel(application
 
     fun refreshPresetList() {
         _presetList.value = presetStore.list()
+    }
+
+    fun loadPresetByName(name: String) {
+        val preset = presetStore.loadByName(name) ?: return
+        savedPreset = preset
+        applyPreset(preset)
+        _statusMessage.value = str(R.string.status_preset_loaded_named, name)
+    }
+
+    fun deletePreset(name: String) {
+        presetStore.deleteByName(name)
+        refreshPresetList()
+        _statusMessage.value = str(R.string.status_preset_deleted, name)
+    }
+
+    fun renamePreset(oldName: String, newName: String) {
+        if (newName.isBlank() || oldName == newName) return
+        val preset = presetStore.loadByName(oldName) ?: return
+        presetStore.deleteByName(oldName)
+        presetStore.save(preset, newName)
+        refreshPresetList()
+        _statusMessage.value = str(R.string.status_preset_renamed, oldName, newName)
     }
 
     fun resetToDefault() {
@@ -373,6 +581,7 @@ class GranularViewModel(application: Application) : AndroidViewModel(application
         _xyPadX.value = 0.5f
         _xyPadY.value = 0.5f
         _voiceMode.value = VoiceMode.SINGLE
+        pendingPresetLanes = null
         val lanes = defaultVoiceLanes()
         _voiceLanes.value = lanes
         syncVoiceLanesToEngine(lanes)
@@ -381,31 +590,44 @@ class GranularViewModel(application: Application) : AndroidViewModel(application
         setStartPosition(0f)
         _playbackPosition.value = 0f
         NativeAudioEngine.setParameter(NativeAudioEngine.PARAM_POSITION, 0f)
-        _statusMessage.value = "Ayarlar başlangıç değerlerine döndürüldü"
+        _statusMessage.value = str(R.string.status_reset_defaults)
     }
 
-    fun loadPresetByName(name: String) {
-        presetStore.loadByName(name)?.let {
-            savedPreset = it
-            applyPreset(it)
-            _statusMessage.value = "$name yüklendi"
+    /**
+     * Share current preset as a .granulab file via Android share sheet.
+     */
+    fun sharePreset(context: Context, presetName: String) {
+        val snapshot = capturePreset()
+        val intent = PresetSharing.exportPreset(context, snapshot, presetName)
+        if (intent != null) {
+            context.startActivity(Intent.createChooser(intent, context.getString(R.string.share_preset_title)))
+        } else {
+            _errorEvent.value = ErrorEvent(
+                str(R.string.error_title_generic),
+                str(R.string.error_preset_export_failed)
+            )
         }
     }
 
-    fun savePresetAs(name: String) {
-        val preset = capturePreset()
-        savedPreset = preset
-        _hasSavedPreset.value = true
-        presetStore.save(preset, name)
-        refreshPresetList()
-    }
-
-    fun deletePreset(name: String) {
-        if (presetStore.deleteByName(name)) {
-            refreshPresetList()
-            _statusMessage.value = "$name silindi"
+    /**
+     * Import a preset from external .granulab file URI.
+     */
+    fun importPreset(context: Context, uri: Uri) {
+        val result = PresetSharing.importPreset(context, uri)
+        if (result != null) {
+            val (name, preset) = result
+            applyPreset(preset)
+            _statusMessage.value = str(R.string.status_preset_imported, name)
+        } else {
+            _errorEvent.value = ErrorEvent(
+                str(R.string.error_title_generic),
+                str(R.string.error_preset_import_failed)
+            )
         }
     }
+
+
+
 
     fun setVoiceLane(index: Int, updated: VoiceLane) {
         val newLanes = _voiceLanes.value.map { if (it.index == index) updated else it }
@@ -424,6 +646,13 @@ class GranularViewModel(application: Application) : AndroidViewModel(application
                 pitch = lane.pitch,
                 grainSpread = lane.grainSpread
             )
+            NativeAudioEngine.setVoiceLaneSamplePolicy(
+                laneIndex = lane.index - 1,
+                sampleMin = lane.sampleMin,
+                sampleMax = lane.sampleMax,
+                randomEnabled = lane.sampleRandomEnabled,
+                locked = lane.sampleLocked
+            )
         }
     }
 
@@ -432,8 +661,9 @@ class GranularViewModel(application: Application) : AndroidViewModel(application
             if (lane.index != index) {
                 lane
             } else {
-                val normalizedMin = min.coerceIn(1, 64)
-                val normalizedMax = max.coerceIn(normalizedMin, 64)
+                val availableSlots = _sampleBank.value.size.coerceAtLeast(1)
+                val normalizedMin = min.coerceIn(1, availableSlots)
+                val normalizedMax = max.coerceIn(normalizedMin, availableSlots)
                 lane.copy(
                     sampleMin = normalizedMin,
                     sampleMax = normalizedMax,
@@ -496,7 +726,7 @@ class GranularViewModel(application: Application) : AndroidViewModel(application
     fun onMultipleAudioLoaded(results: List<AudioLoadResult>) {
         if (results.isEmpty()) {
             _isLoading.value = false
-            _statusMessage.value = "Ses dosyası çözümlenemedi"
+            _statusMessage.value = str(R.string.status_decode_failed)
             return
         }
 
@@ -504,21 +734,61 @@ class GranularViewModel(application: Application) : AndroidViewModel(application
             NativeAudioEngine.loadAudioDataToBank(index, result.floatData, result.sampleRate)
         }
         for (index in results.size.coerceAtMost(64) until 64) {
-            NativeAudioEngine.loadAudioDataToBank(index, FloatArray(0), 44100)
+            NativeAudioEngine.loadAudioDataToBank(index, FloatArray(0), 48000)
         }
         val bankSize = results.size.coerceIn(1, 64)
-        val lanes = _voiceLanes.value.map { lane ->
-            lane.copy(sampleMin = 1, sampleMax = bankSize, sampleIndex = lane.sampleIndex.coerceIn(1, bankSize))
+        val pending = pendingPresetLanes
+        val lanes = if (pending != null) {
+            // Ses yüklenmeden önce bir preset yüklenmişti: preset'in kanal
+            // atamalarını gerçek bank boyutuna göre kırparak uygula.
+            pendingPresetLanes = null
+            pending.map { lane ->
+                val minimum = lane.sampleMin.coerceIn(1, bankSize)
+                val maximum = lane.sampleMax.coerceIn(minimum, bankSize)
+                lane.copy(
+                    sampleMin = minimum,
+                    sampleMax = maximum,
+                    sampleIndex = lane.sampleIndex.coerceIn(minimum, maximum)
+                )
+            }
+        } else {
+            _voiceLanes.value.map { lane ->
+                lane.copy(sampleMin = 1, sampleMax = bankSize, sampleIndex = lane.sampleIndex.coerceIn(1, bankSize))
+            }
         }
         _voiceLanes.value = lanes
         syncVoiceLanesToEngine(lanes)
         
         val firstResult = results.first()
+        _sampleBank.value = results.take(64).mapIndexed { index, result ->
+            SampleBankEntry(
+                slot = index + 1,
+                fileName = result.fileName,
+                sampleRate = result.sampleRate,
+                durationSeconds = if (result.sampleRate > 0) {
+                    result.floatData.size.toFloat() / result.sampleRate.toFloat()
+                } else {
+                    0f
+                },
+                sampleCount = result.floatData.size
+            )
+        }
+        sampleWaveformPreviews = results.take(64).map { result ->
+            val previewSize = minOf(1000, result.floatData.size)
+            if (previewSize == 0) {
+                FloatArray(0)
+            } else {
+                val step = maxOf(1, result.floatData.size / previewSize)
+                FloatArray(previewSize) { index ->
+                    result.floatData[(index * step).coerceAtMost(result.floatData.lastIndex)]
+                }
+            }
+        }
         _isAudioLoaded.value  = true
         _isLoading.value = false
         
         if (results.size > 1) {
-            _loadedFileName.value = "Bank: ${results.size} Samples"
+            _loadedFileName.value = str(R.string.status_bank_loaded, results.size)
         } else {
             _loadedFileName.value = firstResult.fileName
         }
@@ -529,7 +799,21 @@ class GranularViewModel(application: Application) : AndroidViewModel(application
         _waveformData.value = FloatArray(1000) { i ->
             if (i * step < firstResult.floatData.size) firstResult.floatData[i * step] else 0f
         }
-        _statusMessage.value = "${results.size} sample hazır"
+        _statusMessage.value = str(R.string.status_samples_ready, results.size)
+    }
+
+    fun selectSampleSlot(slot: Int) {
+        val entry = _sampleBank.value.firstOrNull { it.slot == slot } ?: return
+        val lanes = _voiceLanes.value.map { lane ->
+            if (lane.index == 1) lane.copy(sampleIndex = slot) else lane
+        }
+        _voiceLanes.value = lanes
+        syncVoiceLanesToEngine(lanes)
+        _loadedFileName.value = entry.fileName
+        _waveformData.value = sampleWaveformPreviews.getOrNull(slot - 1)
+        audioDurationSec = entry.durationSeconds
+        setStartPosition(0f)
+        _statusMessage.value = str(R.string.status_slot_selected, entry.slot, entry.fileName)
     }
 
     fun loadAudioFiles(uris: List<Uri>) {
@@ -559,14 +843,36 @@ class GranularViewModel(application: Application) : AndroidViewModel(application
         return uri.lastPathSegment?.substringAfterLast('/') ?: "Sample"
     }
 
-    fun setLoading(loading: Boolean) {
-        _isLoading.value = loading
-        if (loading) _statusMessage.value = "Ses dosyaları yükleniyor…"
+    /**
+     * Load built-in factory samples (synthesized programmatically).
+     * Called on first launch so users can explore immediately.
+     */
+    fun loadFactorySamples() {
+        val app = getApplication<Application>()
+        if (FactorySamplePack.isAlreadyLoaded(app) && _isAudioLoaded.value) return
+        setLoading(true)
+        viewModelScope.launch {
+            val samples = withContext(Dispatchers.Default) {
+                FactorySamplePack.generate()
+            }
+            val results = samples.map { sample ->
+                AudioLoadResult(sample.data, sample.sampleRate, sample.name)
+            }
+            onMultipleAudioLoaded(results)
+            FactorySamplePack.markAsLoaded(app)
+            AnalyticsTracker.trackFactorySampleUsed()
+        }
     }
 
-    fun reportLoadFailure(message: String = "Seçilen dosyalar okunamadı") {
+    fun setLoading(loading: Boolean) {
+        _isLoading.value = loading
+        if (loading) _statusMessage.value = str(R.string.status_loading_files)
+    }
+
+    fun reportLoadFailure(message: String = str(R.string.status_decode_failed)) {
         _isLoading.value = false
         _statusMessage.value = message
+        _errorEvent.value = ErrorEvent(str(R.string.error_decode_title), str(R.string.error_decode_body))
     }
 
     // ─────────────────────────────────────────────────────────────────────
@@ -575,21 +881,22 @@ class GranularViewModel(application: Application) : AndroidViewModel(application
     fun setStartPosition(f: Float) {
         val safe = f.coerceIn(0f, 1f)
         _startPosition.value = safe
+        _playbackPosition.value = safe
+        transportSeekRequest = safe
         NativeAudioEngine.setParameter(NativeAudioEngine.PARAM_START_POS_STATIC, safe * 100f)
-        if (!_isPlaying.value) {
-            _playbackPosition.value = safe
-            NativeAudioEngine.setParameter(NativeAudioEngine.PARAM_POSITION, safe * 100f)
-        }
+        NativeAudioEngine.setParameter(NativeAudioEngine.PARAM_POSITION, safe * 100f)
     }
 
     fun setGrainSizeMs(v: Float) {
         _grainSizeMs.value = v.coerceIn(10f, 2000f)
         NativeAudioEngine.setParameter(NativeAudioEngine.PARAM_GRAIN_SIZE, _grainSizeMs.value)
+        pushUndoCheckpoint()
     }
 
     fun setDensity(v: Float) {
         _density.value = v.coerceIn(0.5f, 80f)
         NativeAudioEngine.setParameter(NativeAudioEngine.PARAM_DENSITY, _density.value)
+        pushUndoCheckpoint()
     }
     
     fun setMaxGrains(v: Float) {
@@ -600,6 +907,7 @@ class GranularViewModel(application: Application) : AndroidViewModel(application
     fun setPitch(v: Float) {
         _pitch.value = v.coerceIn(-24f, 24f)
         NativeAudioEngine.setParameter(NativeAudioEngine.PARAM_PITCH, _pitch.value)
+        pushUndoCheckpoint()
     }
 
     fun setSpray(v: Float) {
@@ -615,21 +923,25 @@ class GranularViewModel(application: Application) : AndroidViewModel(application
     fun setPan(v: Float) {
         _pan.value = v.coerceIn(-1f, 1f)
         NativeAudioEngine.setParameter(NativeAudioEngine.PARAM_PAN, _pan.value)
+        pushUndoCheckpoint()
     }
 
     fun setAttack(v: Float)  { 
-        _attack.value  = v.coerceIn(1f, 500f) 
+        _attack.value  = v.coerceIn(.1f, 5000f)
         NativeAudioEngine.setParameter(NativeAudioEngine.PARAM_ATTACK, _attack.value)
+        pushUndoCheckpoint()
     }
 
     fun setRelease(v: Float) { 
-        _release.value = v.coerceIn(1f, 500f) 
+        _release.value = v.coerceIn(.1f, 5000f)
         NativeAudioEngine.setParameter(NativeAudioEngine.PARAM_RELEASE, _release.value)
+        pushUndoCheckpoint()
     }
 
     fun setVolume(v: Float) {
         _volume.value = v.coerceIn(0f, 1f)
         NativeAudioEngine.setParameter(NativeAudioEngine.PARAM_VOLUME, _volume.value)
+        pushUndoCheckpoint()
     }
 
     fun setWaveSpacing(v: Float) {
@@ -711,6 +1023,12 @@ class GranularViewModel(application: Application) : AndroidViewModel(application
         _fxEffects.value = updatedEffects
     }
 
+    fun setAllFxEnabled(enabled: Boolean) {
+        _fxEffects.value
+            .filter { it.isEnabled != enabled }
+            .forEach { toggleFxEffect(it.id) }
+    }
+
     fun addFxEffect(type: FxType) {
         val effect = defaultFxEffects().first { it.type == type }
         _fxEffects.value = _fxEffects.value + effect
@@ -747,13 +1065,26 @@ class GranularViewModel(application: Application) : AndroidViewModel(application
             FxType.FILTER to "mix",
             FxType.DELAY to "mix",
             FxType.REVERB to "mix",
-            FxType.CHORUS to "mix" -> value.coerceIn(0f, 1f)
+            FxType.CHORUS to "mix",
+            FxType.EQ to "mix" -> value.coerceIn(0f, 1f)
             FxType.FILTER to "cutoff" -> value.coerceIn(0f, 1f)
+            FxType.FILTER to "reso" -> value.coerceIn(0f, 1f)
             FxType.DELAY to "time" -> value.coerceIn(.05f, 1.5f)
             FxType.DELAY to "feedback" -> value.coerceIn(0f, .92f)
             FxType.REVERB to "decay" -> value.coerceIn(0f, .95f)
+            FxType.REVERB to "damping" -> value.coerceIn(0f, 1f)
+            FxType.REVERB to "size" -> value.coerceIn(0f, 1f)
+            FxType.REVERB to "preDelay" -> value.coerceIn(0f, 100f)
+            FxType.REVERB to "width" -> value.coerceIn(0f, 2f)
             FxType.CHORUS to "rate" -> value.coerceIn(.1f, 5f)
             FxType.CHORUS to "depth" -> value.coerceIn(.001f, .02f)
+            FxType.EQ to "lowFreq" -> value.coerceIn(20f, 500f)
+            FxType.EQ to "lowGain" -> value.coerceIn(-15f, 15f)
+            FxType.EQ to "midFreq" -> value.coerceIn(200f, 8000f)
+            FxType.EQ to "midGain" -> value.coerceIn(-15f, 15f)
+            FxType.EQ to "midQ" -> value.coerceIn(.3f, 6f)
+            FxType.EQ to "highFreq" -> value.coerceIn(1500f, 18000f)
+            FxType.EQ to "highGain" -> value.coerceIn(-15f, 15f)
             else -> return
         }
         _fxEffects.value = _fxEffects.value.map {
@@ -768,12 +1099,25 @@ class GranularViewModel(application: Application) : AndroidViewModel(application
             FxType.DELAY to "mix" -> NativeAudioEngine.PARAM_DELAY_MIX
             FxType.REVERB to "mix" -> NativeAudioEngine.PARAM_REVERB_MIX
             FxType.CHORUS to "mix" -> NativeAudioEngine.PARAM_CHORUS_MIX
+            FxType.EQ to "mix" -> NativeAudioEngine.PARAM_EQ_MIX
             FxType.FILTER to "cutoff" -> NativeAudioEngine.PARAM_FILTER_CUTOFF
+            FxType.FILTER to "reso" -> NativeAudioEngine.PARAM_FILTER_RESO
             FxType.DELAY to "time" -> NativeAudioEngine.PARAM_DELAY_TIME
             FxType.DELAY to "feedback" -> NativeAudioEngine.PARAM_DELAY_FEEDBACK
             FxType.REVERB to "decay" -> NativeAudioEngine.PARAM_REVERB_DECAY
+            FxType.REVERB to "damping" -> NativeAudioEngine.PARAM_REVERB_DAMPING
+            FxType.REVERB to "size" -> NativeAudioEngine.PARAM_REVERB_SIZE
+            FxType.REVERB to "preDelay" -> NativeAudioEngine.PARAM_REVERB_PRE_DELAY
+            FxType.REVERB to "width" -> NativeAudioEngine.PARAM_REVERB_WIDTH
             FxType.CHORUS to "rate" -> NativeAudioEngine.PARAM_CHORUS_RATE
             FxType.CHORUS to "depth" -> NativeAudioEngine.PARAM_CHORUS_DEPTH
+            FxType.EQ to "lowFreq" -> NativeAudioEngine.PARAM_EQ_LOW_FREQ
+            FxType.EQ to "lowGain" -> NativeAudioEngine.PARAM_EQ_LOW_GAIN
+            FxType.EQ to "midFreq" -> NativeAudioEngine.PARAM_EQ_MID_FREQ
+            FxType.EQ to "midGain" -> NativeAudioEngine.PARAM_EQ_MID_GAIN
+            FxType.EQ to "midQ" -> NativeAudioEngine.PARAM_EQ_MID_Q
+            FxType.EQ to "highFreq" -> NativeAudioEngine.PARAM_EQ_HIGH_FREQ
+            FxType.EQ to "highGain" -> NativeAudioEngine.PARAM_EQ_HIGH_GAIN
             else -> return
         }
         NativeAudioEngine.setParameter(id, value)
@@ -802,12 +1146,64 @@ class GranularViewModel(application: Application) : AndroidViewModel(application
         NativeAudioEngine.setParameter(NativeAudioEngine.PARAM_STEREO_SPREAD, _stereoSpread.value)
     }
 
+    fun setPitchEnvAmount(v: Float) {
+        _pitchEnvAmount.value = v.coerceIn(0f, 24f)
+        NativeAudioEngine.setParameter(NativeAudioEngine.PARAM_PITCH_ENV_AMOUNT, _pitchEnvAmount.value)
+    }
+
+    fun setPitchEnvDecayMs(v: Float) {
+        _pitchEnvDecayMs.value = v.coerceIn(1f, 500f)
+        NativeAudioEngine.setParameter(NativeAudioEngine.PARAM_PITCH_ENV_DECAY_MS, _pitchEnvDecayMs.value)
+    }
+
+    fun setBpm(v: Float) {
+        _bpm.value = v.coerceIn(20f, 300f)
+        NativeAudioEngine.setParameter(NativeAudioEngine.PARAM_BPM, _bpm.value)
+    }
+
+    fun setTempoSyncEnabled(v: Boolean) {
+        _tempoSyncEnabled.value = v
+        NativeAudioEngine.setParameter(NativeAudioEngine.PARAM_TEMPO_SYNC, if (v) 1f else 0f)
+    }
+
+    fun setTempoSubdivision(v: Float) {
+        _tempoSubdivision.value = v.coerceIn(0f, 6f).toInt().toFloat()
+        NativeAudioEngine.setParameter(NativeAudioEngine.PARAM_TEMPO_SUBDIVISION, _tempoSubdivision.value)
+    }
+
+    fun setTempoHumanize(v: Float) {
+        _tempoHumanize.value = v.coerceIn(0f, 1f)
+        NativeAudioEngine.setParameter(NativeAudioEngine.PARAM_TEMPO_HUMANIZE, _tempoHumanize.value)
+    }
+
+    fun setTempoSwing(v: Float) {
+        _tempoSwing.value = v.coerceIn(0f, 1f)
+        NativeAudioEngine.setParameter(NativeAudioEngine.PARAM_TEMPO_SWING, _tempoSwing.value)
+    }
+
+    fun setDurationJitter(v: Float) {
+        _durationJitter.value = v.coerceIn(0f, 0.5f)
+        NativeAudioEngine.setParameter(NativeAudioEngine.PARAM_DURATION_JITTER, _durationJitter.value)
+    }
+
+    fun setCustomWindowPoints(points: List<EnvelopePoint>) {
+        val clamped = points.map { EnvelopePoint(it.x.coerceIn(0f, 1f), it.y.coerceIn(0f, 1f), it.curveType.coerceIn(0, 3)) }
+        _customWindowPoints.value = clamped
+        // Sync to native: set all points + curve types FIRST, then set count (triggers rebuild)
+        clamped.forEachIndexed { index, pt ->
+            NativeAudioEngine.setCustomWindowPoint(index, pt.x, pt.y)
+            NativeAudioEngine.setCustomWindowCurveType(index, pt.curveType)
+        }
+        // setCustomWindowPointCount triggers rebuild with the correct count and fresh points
+        NativeAudioEngine.setCustomWindowPointCount(clamped.size)
+    }
+
     // ─────────────────────────────────────────────────────────────────────
     // Transport & Mode Kontrolü
     // ─────────────────────────────────────────────────────────────────────
     fun togglePlay() {
         if (!_isAudioLoaded.value) {
-            _statusMessage.value = "Önce bir ses içe aktarın"
+            _statusMessage.value = str(R.string.status_import_first)
             return
         }
         if (_isPlaying.value) stopPlayback() else startPlayback()
@@ -820,7 +1216,8 @@ class GranularViewModel(application: Application) : AndroidViewModel(application
 
     private fun startPlayback() {
         if (!requestAudioFocus()) {
-            _statusMessage.value = "Başka bir uygulama ses çıkışını kullanıyor"
+            _statusMessage.value = str(R.string.status_audio_focus_denied)
+            _errorEvent.value = ErrorEvent(str(R.string.error_focus_title), str(R.string.error_focus_body))
             return
         }
         NativeAudioEngine.setParameter(
@@ -834,11 +1231,13 @@ class GranularViewModel(application: Application) : AndroidViewModel(application
         val ok = NativeAudioEngine.startEngine()
         if (!ok) {
             abandonAudioFocus()
-            _statusMessage.value = "Ses motoru başlatılamadı"
+            _statusMessage.value = str(R.string.status_engine_failed)
+            _errorEvent.value = ErrorEvent(str(R.string.error_engine_title), str(R.string.error_engine_body))
             return
         }
         _isPlaying.value = true
-        _statusMessage.value = "Çalıyor"
+        _statusMessage.value = str(R.string.status_playing)
+        AnalyticsTracker.trackGranularPlay()
         // Transport: playback cursor'u startPosition'dan başlat
         _playbackPosition.value = _startPosition.value
         startTransport()
@@ -850,7 +1249,7 @@ class GranularViewModel(application: Application) : AndroidViewModel(application
         NativeAudioEngine.stopEngine()
         abandonAudioFocus()
         _isPlaying.value = false
-        _statusMessage.value = "Durduruldu"
+        _statusMessage.value = str(R.string.status_stopped)
         transportJob?.cancel()
         visualSyncJob?.cancel()
         viewModelScope.launch {
@@ -879,6 +1278,12 @@ class GranularViewModel(application: Application) : AndroidViewModel(application
                 val dtSec = (now - lastMs) / 1000f
                 lastMs    = now
 
+                transportSeekRequest?.let { requested ->
+                    virtualPos = requested
+                    frozenPos = requested
+                    transportSeekRequest = null
+                }
+
                 if (audioDurationSec > 0f) {
                     virtualPos += dtSec / audioDurationSec // Background time always moves
                 }
@@ -902,32 +1307,83 @@ class GranularViewModel(application: Application) : AndroidViewModel(application
         }
     }
 
+    // Frame interpolation: store previous positions for smoothing
+    private val prevGrainPositions = HashMap<Int, Float>(64)
+
     private fun startNativeVisualSync() {
         visualSyncJob?.cancel()
         visualSyncJob = viewModelScope.launch(Dispatchers.Default) {
             while (_isPlaying.value) {
                 val snapshot = NativeAudioEngine.getActiveGrains()
-                val grains = ArrayList<GrainState>(snapshot.size / 3)
+                val grains = ArrayList<GrainState>(snapshot.size / 7)
                 var index = 0
-                while (index + 2 < snapshot.size) {
+                val usedPrevKeys = HashSet<Int>()
+                while (index + 6 < snapshot.size) {
+                    val rawX = snapshot[index].coerceIn(0f, 1f)
+                    val grainId = index / 7
+                    // Exponential smoothing: lerp from previous position
+                    val smoothedX = prevGrainPositions[grainId]?.let { prev ->
+                        prev + (rawX - prev) * 0.45f  // smoothing factor
+                    } ?: rawX
+                    prevGrainPositions[grainId] = smoothedX
+                    usedPrevKeys.add(grainId)
+
                     grains += GrainState(
-                        id = index / 3,
-                        currentXFraction = snapshot[index].coerceIn(0f, 1f),
+                        id = grainId,
+                        currentXFraction = smoothedX,
                         progress = snapshot[index + 1].coerceIn(0f, 1f),
-                        envelope = snapshot[index + 2].coerceIn(0f, 1f)
+                        envelope = snapshot[index + 2].coerceIn(0f, 1f),
+                        windowType = snapshot[index + 3].toInt().coerceIn(0, 4),
+                        baseIncrement = snapshot[index + 4],
+                        laneIndex = snapshot[index + 5].toInt().coerceIn(0, 3),
+                        durationFraction = snapshot[index + 6].coerceIn(0f, 1f)
                     )
-                    index += 3
+                    index += 7
                 }
+                // Remove stale entries
+                prevGrainPositions.keys.retainAll(usedPrevKeys)
                 _activeGrains.value = grains
-                delay(33L) // Native truth at a stable ~30 fps without burdening audio/UI threads.
+                val outputFrame = NativeAudioEngine.getOutputAnalysis()
+                if (outputFrame.isNotEmpty()) {
+                    _outputWaveform.value = outputFrame
+                    _outputSpectrum.value = calculateSpectrum(outputFrame)
+                }
+                delay(16L) // ~60 fps for smooth grain animation
             }
+            prevGrainPositions.clear()
             _activeGrains.value = emptyList()
+        }
+    }
+
+    private fun calculateSpectrum(frame: FloatArray, bandCount: Int = 32): FloatArray {
+        if (frame.size < 8) return FloatArray(bandCount)
+        val size = frame.size
+        val maximumBin = size / 2 - 1
+        return FloatArray(bandCount) { band ->
+            val fraction = band.toFloat() / (bandCount - 1).coerceAtLeast(1)
+            val bin = kotlin.math.exp(fraction * ln(maximumBin.toFloat()))
+                .toInt()
+                .coerceIn(1, maximumBin)
+            var real = 0.0
+            var imaginary = 0.0
+            for (index in frame.indices) {
+                val hann = .5 - .5 * cos(2.0 * PI * index / (size - 1))
+                val angle = 2.0 * PI * bin * index / size
+                val sample = frame[index] * hann
+                real += sample * cos(angle)
+                imaginary -= sample * sin(angle)
+            }
+            val magnitude = (2.0 * sqrt(real * real + imaginary * imaginary) / size)
+                .coerceAtLeast(1e-7)
+            val decibels = 20.0 * log10(magnitude)
+            ((decibels + 72.0) / 72.0).coerceIn(0.0, 1.0).toFloat()
         }
     }
 
     override fun onCleared() {
         super.onCleared()
         if (_isPlaying.value) stopPlayback()
+        midiController.cleanup()
     }
 
     fun toggleRecording() {
@@ -936,7 +1392,7 @@ class GranularViewModel(application: Application) : AndroidViewModel(application
             return
         }
         if (!_isPlaying.value) {
-            _statusMessage.value = "Kayıt için önce PLAY'e basın"
+            _statusMessage.value = str(R.string.status_press_play_first)
             return
         }
         val directory = getApplication<Application>().getExternalFilesDir(Environment.DIRECTORY_MUSIC)
@@ -946,20 +1402,24 @@ class GranularViewModel(application: Application) : AndroidViewModel(application
         if (NativeAudioEngine.startRecording(file.absolutePath)) {
             _isRecording.value = true
             _lastRecordingPath.value = file.absolutePath
-            _statusMessage.value = "Kayıt alınıyor"
+            _statusMessage.value = str(R.string.status_recording)
+            AnalyticsTracker.trackRecordStart()
         } else {
-            _statusMessage.value = "Kayıt başlatılamadı"
+            _statusMessage.value = str(R.string.status_recording_failed)
+            _errorEvent.value = ErrorEvent(str(R.string.error_recording_title), str(R.string.error_recording_body))
         }
     }
 
     private fun stopRecording() {
         NativeAudioEngine.stopRecording()
         _isRecording.value = false
-        _statusMessage.value = "Kayıt hazır"
+        _statusMessage.value = str(R.string.status_recording_ready)
+        AnalyticsTracker.trackRecordStop()
     }
 
+    @Suppress("UNUSED_PARAMETER")
     fun reportExportResult(success: Boolean) {
-        _statusMessage.value = if (success) "WAV dışa aktarıldı" else "WAV dışa aktarılamadı"
+        _statusMessage.value = str(R.string.status_wav_exported)
     }
 
     private fun requestAudioFocus(): Boolean {
@@ -997,5 +1457,183 @@ class GranularViewModel(application: Application) : AndroidViewModel(application
 
     fun stopForLifecycle() {
         if (_isPlaying.value) stopPlayback()
+    }
+
+    // MIDI Control Functions
+    fun connectMidiDevice(deviceId: Int) {
+        midiController.connectDevice(deviceId)
+    }
+
+    fun disconnectMidi() {
+        midiController.disconnect()
+    }
+
+    fun startMidiLearn(paramId: Int, paramName: String, minValue: Float, maxValue: Float) {
+        midiController.startLearn(paramId, paramName, minValue, maxValue)
+    }
+
+    fun cancelMidiLearn() {
+        midiController.cancelLearn()
+    }
+
+    fun removeMidiMapping(ccNumber: Int) {
+        midiController.removeMapping(ccNumber)
+    }
+
+    fun clearAllMidiMappings() {
+        midiController.clearAllMappings()
+    }
+
+    // Macro Control Functions
+    fun setMacroValue(macroIndex: Int, value: Float) {
+        val clamped = value.coerceIn(0f, 1f)
+        val current = _macroValues.value.copyOf()
+        current[macroIndex] = clamped
+        _macroValues.value = current
+        // Apply to all bound parameters
+        _macroBindings.value.getOrNull(macroIndex)?.forEach { binding ->
+            val scaled = binding.minValue + clamped * (binding.maxValue - binding.minValue)
+            NativeAudioEngine.setParameter(binding.paramId, scaled)
+        }
+    }
+
+    fun addMacroBinding(macroIndex: Int, paramId: Int, name: String, min: Float, max: Float) {
+        val current = _macroBindings.value.toMutableList()
+        val bindings = current[macroIndex].toMutableList()
+        // Remove if already bound to this param
+        bindings.removeAll { it.paramId == paramId }
+        bindings.add(MacroBinding(paramId, name, min, max))
+        current[macroIndex] = bindings
+        _macroBindings.value = current
+        saveMacroBindings()
+        // Apply immediately
+        setMacroValue(macroIndex, _macroValues.value[macroIndex])
+    }
+
+    fun removeMacroBinding(macroIndex: Int, paramId: Int) {
+        val current = _macroBindings.value.toMutableList()
+        current[macroIndex] = current[macroIndex].filter { it.paramId != paramId }
+        _macroBindings.value = current
+        saveMacroBindings()
+    }
+
+    private fun saveMacroBindings() {
+        val prefs = getApplication<Application>().getSharedPreferences("macro_bindings", Context.MODE_PRIVATE)
+        val editor = prefs.edit()
+        _macroBindings.value.forEachIndexed { macroIdx, bindings ->
+            editor.putInt("macro_${macroIdx}_count", bindings.size)
+            bindings.forEachIndexed { i, b ->
+                editor.putInt("macro_${macroIdx}_${i}_paramId", b.paramId)
+                editor.putString("macro_${macroIdx}_${i}_name", b.paramName)
+                editor.putFloat("macro_${macroIdx}_${i}_min", b.minValue)
+                editor.putFloat("macro_${macroIdx}_${i}_max", b.maxValue)
+            }
+        }
+        editor.apply()
+    }
+
+    // A/B Preset Comparison
+    fun startComparison(presetName: String) {
+        val presetB = presetStore.loadByName(presetName) ?: return
+        _snapshotA = capturePreset()
+        _snapshotB = presetB
+        _showingB = false
+        _isComparing.value = true
+        _comparisonPresetName.value = presetName
+        // Load B preset so user hears it first after entering comparison
+        applyPreset(presetB)
+        _statusMessage.value = str(R.string.status_ab_started, presetName)
+    }
+
+    fun toggleAB() {
+        if (!_isComparing.value) return
+        if (_showingB) {
+            _snapshotA?.let { applyPreset(it) }
+            _showingB = false
+            _statusMessage.value = str(R.string.status_ab_listening_a)
+        } else {
+            _snapshotB?.let { applyPreset(it) }
+            _showingB = true
+            _statusMessage.value = str(R.string.status_ab_listening_b, _comparisonPresetName.value)
+        }
+    }
+
+    fun stopComparison() {
+        if (!_isComparing.value) return
+        _snapshotA?.let { applyPreset(it) }
+        _snapshotA = null
+        _snapshotB = null
+        _showingB = false
+        _isComparing.value = false
+        _comparisonPresetName.value = ""
+        _statusMessage.value = str(R.string.status_ab_ended)
+    }
+
+    // ── Undo / Redo ─────────────────────────────────────────────────────
+    /**
+     * Push undo checkpoint with 500ms debounce (so rapid slider moves
+     * don't flood the stack).
+     */
+    fun pushUndoCheckpoint() {
+        undoDebounceJob?.cancel()
+        undoDebounceJob = viewModelScope.launch {
+            delay(500L)
+            val snapshot = capturePreset()
+            if (snapshot == lastUndoSnapshot) return@launch
+            lastUndoSnapshot = snapshot
+            undoStack.add(snapshot)
+            if (undoStack.size > MAX_UNDO) undoStack.removeFirst()
+            redoStack.clear()
+            _canUndo.value = undoStack.size > 1
+            _canRedo.value = false
+        }
+    }
+
+    fun undo() {
+        if (undoStack.size < 2) {
+            _statusMessage.value = str(R.string.status_nothing_to_undo)
+            return
+        }
+        val current = undoStack.removeLast()
+        redoStack.add(current)
+        val previous = undoStack.last()
+        applyPreset(previous)
+        lastUndoSnapshot = previous
+        _canUndo.value = undoStack.size > 1
+        _canRedo.value = redoStack.isNotEmpty()
+        _statusMessage.value = str(R.string.status_undo)
+    }
+
+    fun redo() {
+        if (redoStack.isEmpty()) {
+            _statusMessage.value = str(R.string.status_nothing_to_redo)
+            return
+        }
+        val next = redoStack.removeLast()
+        undoStack.add(next)
+        applyPreset(next)
+        lastUndoSnapshot = next
+        _canUndo.value = undoStack.size > 1
+        _canRedo.value = redoStack.isNotEmpty()
+        _statusMessage.value = str(R.string.status_redo)
+    }
+
+    private fun loadMacroBindings() {
+        val prefs = getApplication<Application>().getSharedPreferences("macro_bindings", Context.MODE_PRIVATE)
+        val loaded = MutableList<List<MacroBinding>>(4) { emptyList() }
+        for (macroIdx in 0 until 4) {
+            val count = prefs.getInt("macro_${macroIdx}_count", 0)
+            val bindings = mutableListOf<MacroBinding>()
+            for (i in 0 until count) {
+                bindings.add(MacroBinding(
+                    paramId = prefs.getInt("macro_${macroIdx}_${i}_paramId", 0),
+                    paramName = prefs.getString("macro_${macroIdx}_${i}_name", "") ?: "",
+                    minValue = prefs.getFloat("macro_${macroIdx}_${i}_min", 0f),
+                    maxValue = prefs.getFloat("macro_${macroIdx}_${i}_max", 1f)
+                ))
+            }
+            loaded[macroIdx] = bindings
+        }
+        _macroBindings.value = loaded
     }
 }

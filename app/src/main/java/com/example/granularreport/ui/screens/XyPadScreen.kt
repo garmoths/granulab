@@ -1,5 +1,8 @@
 package com.example.granularreport.ui.screens
 
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.spring
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
@@ -8,10 +11,14 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.example.granularreport.R
 import com.example.granularreport.ui.GranularViewModel
 import com.example.granularreport.ui.components.XyPadCanvas
+import com.example.granularreport.ui.components.pressScale
 import com.example.granularreport.ui.theme.*
 
 @Composable
@@ -21,7 +28,13 @@ fun XyPadScreen(viewModel: GranularViewModel) {
     val xMap by viewModel.xMapping.collectAsState()
     val yMap by viewModel.yMapping.collectAsState()
 
-    val mapOptions = listOf("Grain Size", "Density", "Pitch", "Spray", "Random")
+    val mapOptions = listOf(
+        stringResource(R.string.xy_map_grain_size),
+        stringResource(R.string.xy_map_density),
+        stringResource(R.string.xy_map_pitch),
+        stringResource(R.string.xy_map_spray),
+        stringResource(R.string.xy_map_random)
+    )
 
     Column(
         modifier = Modifier
@@ -59,14 +72,14 @@ fun XyPadScreen(viewModel: GranularViewModel) {
             horizontalArrangement = Arrangement.spacedBy(12.dp)
         ) {
             MappingDropdown(
-                label = "X MAPPING",
+                label = stringResource(R.string.xy_x_mapping),
                 selected = mapOptions[xMap],
                 options = mapOptions,
                 onSelect = { viewModel.setXMapping(it) },
                 modifier = Modifier.weight(1f)
             )
             MappingDropdown(
-                label = "Y MAPPING",
+                label = stringResource(R.string.xy_y_mapping),
                 selected = mapOptions[yMap],
                 options = mapOptions,
                 onSelect = { viewModel.setYMapping(it) },
@@ -85,11 +98,20 @@ fun MappingDropdown(
     modifier: Modifier = Modifier
 ) {
     var expanded by remember { mutableStateOf(false) }
+    val arrowRotation by animateFloatAsState(
+        targetValue = if (expanded) 180f else 0f,
+        animationSpec = spring(
+            dampingRatio = Spring.DampingRatioMediumBouncy,
+            stiffness = Spring.StiffnessMediumLow
+        ),
+        label = "dropdownArrow"
+    )
 
     Column(modifier = modifier) {
         Surface(
             modifier = Modifier
                 .fillMaxWidth()
+                .pressScale()
                 .clickable { expanded = true },
             color = SurfaceDark,
             shape = RoundedCornerShape(8.dp)
@@ -102,7 +124,7 @@ fun MappingDropdown(
                     horizontalArrangement = Arrangement.SpaceBetween
                 ) {
                     Text(selected, color = TextPrimary, fontSize = 15.sp, fontWeight = androidx.compose.ui.text.font.FontWeight.Medium)
-                    Text("▼", color = NeonCyan, fontSize = 12.sp)
+                    Text("▾", color = NeonCyan, fontSize = 12.sp, modifier = Modifier.graphicsLayer { rotationZ = arrowRotation })
                 }
             }
         }

@@ -35,6 +35,7 @@ class GranularViewModelTest {
         every { NativeAudioEngine.setParameter(any(), any()) } returns Unit
         every { NativeAudioEngine.setFxEnabled(any(), any()) } returns Unit
         every { NativeAudioEngine.setVoiceLane(any(), any(), any(), any(), any(), any(), any()) } returns Unit
+        every { NativeAudioEngine.setVoiceLaneSamplePolicy(any(), any(), any(), any(), any()) } returns Unit
         every { NativeAudioEngine.loadAudioDataToBank(any(), any(), any()) } returns Unit
         // Mock application.filesDir to prevent NPE in PresetStore
         val tempDir = java.nio.file.Files.createTempDirectory("test_files").toFile()
@@ -68,8 +69,10 @@ class GranularViewModelTest {
         viewModel.setStartPosition(targetStartPos)
         
         assertEquals(targetStartPos, viewModel.startPosition.value)
+        assertEquals(targetStartPos, viewModel.playbackPosition.value)
         // Check if correct param ID (PARAM_START_POS_STATIC = 17) is used and multiplied by 100
         verify { NativeAudioEngine.setParameter(NativeAudioEngine.PARAM_START_POS_STATIC, targetStartPos * 100f) }
+        verify { NativeAudioEngine.setParameter(NativeAudioEngine.PARAM_POSITION, targetStartPos * 100f) }
     }
 
     @Test
@@ -141,6 +144,19 @@ class GranularViewModelTest {
     }
 
     @Test
+    fun `FX master bypass updates every rack slot`() {
+        viewModel.setAllFxEnabled(false)
+
+        assertTrue(viewModel.fxEffects.value.none { it.isEnabled })
+        viewModel.fxEffects.value.forEach { effect ->
+            verify { NativeAudioEngine.setFxEnabled(effect.type.ordinal, false) }
+        }
+
+        viewModel.setAllFxEnabled(true)
+        assertTrue(viewModel.fxEffects.value.all { it.isEnabled })
+    }
+
+    @Test
     fun `jitter distribution affects native grain generation`() {
         viewModel.setRandomDistribution(RandomDistribution.UNIFORM)
 
@@ -173,6 +189,25 @@ class GranularViewModelTest {
     }
 
     @Test
+    fun `voice random and lock controls reach native grain scheduler`() {
+        viewModel.setVoiceLaneSampleRandomEnabled(1, false)
+        viewModel.setVoiceLaneSampleLocked(1, true)
+
+        val lane = viewModel.voiceLanes.value.first()
+        assertFalse(lane.sampleRandomEnabled)
+        assertTrue(lane.sampleLocked)
+        verify {
+            NativeAudioEngine.setVoiceLaneSamplePolicy(
+                laneIndex = 0,
+                sampleMin = lane.sampleMin,
+                sampleMax = lane.sampleMax,
+                randomEnabled = false,
+                locked = true
+            )
+        }
+    }
+
+    @Test
     fun `audio bank loads each source once and constrains voice ranges`() {
         val results = listOf(
             AudioLoadResult(floatArrayOf(0f, .5f), 44100, "one.wav"),
@@ -182,9 +217,57 @@ class GranularViewModelTest {
         viewModel.onMultipleAudioLoaded(results)
 
         assertTrue(viewModel.isAudioLoaded.value)
+        assertEquals(listOf("one.wav", "two.wav"), viewModel.sampleBank.value.map { it.fileName })
+        assertEquals(2, viewModel.sampleBank.value.size)
         assertEquals(2, viewModel.voiceLanes.value.first().sampleMax)
         verify(exactly = 1) { NativeAudioEngine.loadAudioDataToBank(0, results[0].floatData, 44100) }
         verify(exactly = 1) { NativeAudioEngine.loadAudioDataToBank(1, results[1].floatData, 48000) }
+    }
+
+    @Test
+    fun `library selection assigns primary voice and updates source metadata`() {
+        val results = listOf(
+            AudioLoadResult(FloatArray(44100), 44100, "one.wav"),
+            AudioLoadResult(FloatArray(96000), 48000, "two.wav")
+        )
+        viewModel.onMultipleAudioLoaded(results)
+
+        viewModel.selectSampleSlot(2)
+
+        assertEquals(2, viewModel.voiceLanes.value.first().sampleIndex)
+        assertEquals("two.wav", viewModel.loadedFileName.value)
+        assertEquals(1000, viewModel.waveformData.value?.size)
+        assertEquals(0f, viewModel.startPosition.value)
+        verify { NativeAudioEngine.setVoiceLane(0, true, 2, any(), any(), any(), any()) }
+    }
+
+    @Test
+    fun `preset never pretends an unloaded source exists and clamps voice slots`() {
+        viewModel.onMultipleAudioLoaded(
+            listOf(AudioLoadResult(FloatArray(44100), 44100, "current.wav"))
+        )
+        val incompatiblePreset = viewModel.capturePreset().copy(
+            sourceName = "missing.wav",
+            voiceLanes = viewModel.voiceLanes.value.map {
+                it.copy(sampleIndex = 64, sampleMin = 1, sampleMax = 64)
+            }
+        )
+
+        viewModel.applyPreset(incompatiblePreset)
+
+        assertEquals("current.wav", viewModel.loadedFileName.value)
+        assertTrue(viewModel.voiceLanes.value.all { it.sampleIndex == 1 && it.sampleMax == 1 })
+    }
+
+    @Test
+    fun `amp envelope supports transient and long pad ranges`() {
+        viewModel.setAttack(0f)
+        viewModel.setRelease(9000f)
+
+        assertEquals(.1f, viewModel.attack.value)
+        assertEquals(5000f, viewModel.release.value)
+        verify { NativeAudioEngine.setParameter(NativeAudioEngine.PARAM_ATTACK, .1f) }
+        verify { NativeAudioEngine.setParameter(NativeAudioEngine.PARAM_RELEASE, 5000f) }
     }
 
     @Test
@@ -209,12 +292,12 @@ class GranularViewModelTest {
         assertEquals(0.5f, viewModel.pan.value)
         verify { NativeAudioEngine.setParameter(NativeAudioEngine.PARAM_PAN, 0.5f) }
 
-        // test attack (1..500)
+        // test attack (0.1..5000)
         viewModel.setAttack(120f)
         assertEquals(120f, viewModel.attack.value)
         verify { NativeAudioEngine.setParameter(NativeAudioEngine.PARAM_ATTACK, 120f) }
 
-        // test release (1..500)
+        // test release (0.1..5000)
         viewModel.setRelease(180f)
         assertEquals(180f, viewModel.release.value)
         verify { NativeAudioEngine.setParameter(NativeAudioEngine.PARAM_RELEASE, 180f) }
@@ -253,5 +336,85 @@ class GranularViewModelTest {
         viewModel.setPlayheadsPerVoice(3f)
         assertEquals(3f, viewModel.playheadsPerVoice.value)
         verify { NativeAudioEngine.setParameter(NativeAudioEngine.PARAM_PLAYHEADS, 3f) }
+    }
+
+    // ─── FX Rack Testleri ──────────────────────────────────────────────────
+
+    @Test
+    fun `fx rack baslar 4 efektle ve hepsi kapali`() {
+        val effects = viewModel.fxEffects.value
+        assertEquals("Rack 4 efektle başlamalı", 4, effects.size)
+        assertTrue("Başlangıçta tüm efektler kapalı olmalı", effects.all { !it.isEnabled })
+    }
+
+    @Test
+    fun `fx toggle acip kapama nativeyi dogru cagiriyor`() {
+        val filter = viewModel.fxEffects.value.first { it.type == FxType.FILTER }
+        viewModel.toggleFxEffect(filter.id)
+        assertTrue("Filter açık olmalı",
+            viewModel.fxEffects.value.first { it.type == FxType.FILTER }.isEnabled)
+        verify { NativeAudioEngine.setFxEnabled(0, true) }
+        viewModel.toggleFxEffect(filter.id)
+        assertFalse("Filter kapalı olmalı",
+            viewModel.fxEffects.value.first { it.type == FxType.FILTER }.isEnabled)
+        verify { NativeAudioEngine.setFxEnabled(0, false) }
+    }
+
+    @Test
+    fun `her fx tipi dogru ordinal ile nativeye gidiyor`() {
+        assertEquals(0, FxType.FILTER.ordinal)
+        assertEquals(1, FxType.DELAY.ordinal)
+        assertEquals(2, FxType.REVERB.ordinal)
+        assertEquals(3, FxType.CHORUS.ordinal)
+    }
+
+    @Test
+    fun `delay parametreleri sinirlar icinde nativeye iletiliyor`() {
+        val delay = viewModel.fxEffects.value.first { it.type == FxType.DELAY }
+        viewModel.setFxParameter(delay.id, "time", 0.5f)
+        verify { NativeAudioEngine.setParameter(NativeAudioEngine.PARAM_DELAY_TIME, 0.5f) }
+        viewModel.setFxParameter(delay.id, "feedback", 1.5f)
+        verify { NativeAudioEngine.setParameter(NativeAudioEngine.PARAM_DELAY_FEEDBACK, 0.92f) }
+    }
+
+    @Test
+    fun `filter cutoff sinirlar icinde native ile eslesiyor`() {
+        val filter = viewModel.fxEffects.value.first { it.type == FxType.FILTER }
+        viewModel.setFxParameter(filter.id, "cutoff", 0.8f)
+        verify { NativeAudioEngine.setParameter(NativeAudioEngine.PARAM_FILTER_CUTOFF, 0.8f) }
+        viewModel.setFxParameter(filter.id, "cutoff", -0.5f)
+        verify { NativeAudioEngine.setParameter(NativeAudioEngine.PARAM_FILTER_CUTOFF, 0.0f) }
+    }
+
+    @Test
+    fun `chorus rate ve depth nativeye dogru gidiyor`() {
+        val chorus = viewModel.fxEffects.value.first { it.type == FxType.CHORUS }
+        viewModel.setFxParameter(chorus.id, "rate", 2.5f)
+        verify { NativeAudioEngine.setParameter(NativeAudioEngine.PARAM_CHORUS_RATE, 2.5f) }
+        viewModel.setFxParameter(chorus.id, "depth", 0.01f)
+        verify { NativeAudioEngine.setParameter(NativeAudioEngine.PARAM_CHORUS_DEPTH, 0.01f) }
+    }
+
+    @Test
+    fun `fx wet dry mix her efekte gidiyor`() {
+        val reverb = viewModel.fxEffects.value.first { it.type == FxType.REVERB }
+        viewModel.setFxParameter(reverb.id, "mix", 0.7f)
+        verify { NativeAudioEngine.setParameter(NativeAudioEngine.PARAM_REVERB_MIX, 0.7f) }
+    }
+
+    @Test
+    fun `setAllFxEnabled tum efektleri acip kapiyor`() {
+        viewModel.setAllFxEnabled(true)
+        assertTrue(viewModel.fxEffects.value.all { it.isEnabled })
+        viewModel.setAllFxEnabled(false)
+        assertTrue(viewModel.fxEffects.value.all { !it.isEnabled })
+    }
+
+    @Test
+    fun `resetFxRack tum efektleri kapali baslatiyor`() {
+        viewModel.setAllFxEnabled(true)
+        viewModel.resetFxRack()
+        assertTrue("Reset sonrası tüm efektler kapalı olmalı",
+            viewModel.fxEffects.value.all { !it.isEnabled })
     }
 }
