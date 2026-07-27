@@ -21,6 +21,7 @@ import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
@@ -51,6 +52,9 @@ import com.example.granularreport.R
 import com.example.granularreport.ui.GrainState
 import com.example.granularreport.ui.GranularViewModel
 import com.example.granularreport.ui.components.WaveformCanvas
+import com.example.granularreport.ui.components.ButtonTier
+import com.example.granularreport.ui.components.DesignTokens
+import com.example.granularreport.ui.components.ProButton
 import com.example.granularreport.ui.components.neonPulse
 import com.example.granularreport.ui.components.pressScale
 import com.example.granularreport.ui.theme.*
@@ -84,8 +88,6 @@ fun MainSynthScreen(
     val granular by viewModel.isGranularEnabled.collectAsState()
     val isRecording by viewModel.isRecording.collectAsState()
     val lastRecording by viewModel.lastRecordingPath.collectAsState()
-    val canUndo by viewModel.canUndo.collectAsState()
-    val canRedo by viewModel.canRedo.collectAsState()
     val errorEvent by viewModel.errorEvent.collectAsState()
     val context = LocalContext.current
     var selectedTab by rememberSaveable { mutableIntStateOf(0) }
@@ -100,18 +102,11 @@ fun MainSynthScreen(
         Column(Modifier.fillMaxSize()) {
             NeuroTopBar(
                 sourceName = fileName.ifBlank { stringResource(R.string.no_sample_loaded) },
-                isReady = isAudioLoaded,
                 canExport = lastRecording != null && !isRecording,
-                canUndo = canUndo,
-                canRedo = canRedo,
                 onImport = onPickFile,
                 onReset = viewModel::resetToDefault,
                 onExport = onExportRecording,
                 onShare = onShareRecording,
-                onSharePreset = { viewModel.sharePreset(context, fileName.ifBlank { "My Preset" }) },
-                onImportPreset = onImportPreset,
-                onUndo = viewModel::undo,
-                onRedo = viewModel::redo,
                 onOpenSettings = onOpenSettings
             )
 
@@ -156,7 +151,12 @@ fun MainSynthScreen(
                     0 -> ParamsScreen(viewModel, onPickFile)
                     1 -> XyPadScreen(viewModel)
                     2 -> FxRackScreen(viewModel)
-                    else -> DataLibraryScreen(viewModel, onPickFile)
+                    else -> DataLibraryScreen(
+                        viewModel = viewModel,
+                        onImportSample = onPickFile,
+                        onSharePreset = { viewModel.sharePreset(context, fileName.ifBlank { "My Preset" }) },
+                        onImportPreset = onImportPreset
+                    )
                 }
             }
 
@@ -215,22 +215,15 @@ private fun TechGrid(modifier: Modifier = Modifier) {
 @Composable
 private fun NeuroTopBar(
     sourceName: String,
-    isReady: Boolean,
     canExport: Boolean,
-    canUndo: Boolean,
-    canRedo: Boolean,
     onImport: () -> Unit,
     onReset: () -> Unit,
     onExport: () -> Unit,
     onShare: () -> Unit,
-    onSharePreset: () -> Unit,
-    onImportPreset: () -> Unit,
-    onUndo: () -> Unit,
-    onRedo: () -> Unit,
     onOpenSettings: () -> Unit
 ) {
     var expanded by remember { mutableStateOf(false) }
-    Surface(color = SurfaceDark.copy(alpha = .92f), border = BorderStroke(1.dp, Color.White.copy(alpha = .08f))) {
+    Surface(color = SurfaceDark.copy(alpha = .95f), border = BorderStroke(1.dp, Color.White.copy(alpha = .06f)), shadowElevation = 4.dp) {
         Row(
             Modifier.fillMaxWidth().height(62.dp).padding(start = 12.dp, end = 8.dp),
             verticalAlignment = Alignment.CenterVertically
@@ -253,87 +246,109 @@ private fun NeuroTopBar(
                     overflow = TextOverflow.Ellipsis
                 )
             }
-            Column(horizontalAlignment = Alignment.End) {
-                Text(stringResource(R.string.master_logic), color = TextMuted, fontFamily = FontFamily.Monospace, fontSize = 8.sp)
-                PulsingStatus(if (isReady) stringResource(R.string.source_ready) else stringResource(R.string.awaiting_audio), isReady)
-            }
-            // Undo/Redo
-            Text(
-                stringResource(R.string.btn_undo),
-                color = if (canUndo) NeonCyan else TextMuted.copy(alpha = 0.3f),
-                fontSize = 18.sp,
-                modifier = Modifier
-                    .clickable(enabled = canUndo) { onUndo() }
-                    .padding(horizontal = 4.dp)
-            )
-            Text(
-                stringResource(R.string.btn_redo),
-                color = if (canRedo) NeonCyan else TextMuted.copy(alpha = 0.3f),
-                fontSize = 18.sp,
-                modifier = Modifier
-                    .clickable(enabled = canRedo) { onRedo() }
-                    .padding(horizontal = 4.dp)
-            )
             Box {
                 IconButton(
                     onClick = { expanded = true },
                     modifier = Modifier.semantics { contentDescription = "More options" }
                 ) {
-                    Text("⚙", color = TextSecondary, fontSize = 20.sp)
+                    Text("⚙", color = if (expanded) NeonCyan else TextSecondary, fontSize = 20.sp)
                 }
                 DropdownMenu(
                     expanded = expanded,
                     onDismissRequest = { expanded = false },
-                    modifier = Modifier.background(SurfaceLight)
+                    modifier = Modifier
+                        .background(SurfaceDark, RoundedCornerShape(DesignTokens.radiusMedium))
+                        .border(1.dp, BorderColor.copy(alpha = 0.5f), RoundedCornerShape(DesignTokens.radiusMedium))
+                        .widthIn(min = 218.dp)
                 ) {
-                    DropdownMenuItem(text = { Text(stringResource(R.string.import_sample)) }, onClick = { expanded = false; onImport() })
-                    DropdownMenuItem(text = { Text(stringResource(R.string.reset_parameters)) }, onClick = { expanded = false; onReset() })
-                    DropdownMenuItem(
-                        text = { Text(stringResource(R.string.export_last_recording)) },
-                        enabled = canExport,
-                        onClick = { expanded = false; onExport() }
-                    )
-                    DropdownMenuItem(
-                        text = { Text(stringResource(R.string.btn_share)) },
-                        enabled = canExport,
-                        onClick = { expanded = false; onShare() }
-                    )
-                    Divider(color = BorderColor)
-                    DropdownMenuItem(
-                        text = { Text(stringResource(R.string.share_preset)) },
-                        onClick = { expanded = false; onSharePreset() }
-                    )
-                    DropdownMenuItem(
-                        text = { Text(stringResource(R.string.import_preset)) },
-                        onClick = { expanded = false; onImportPreset() }
-                    )
-                    Divider(color = BorderColor)
-                    DropdownMenuItem(
-                        text = { Text(stringResource(R.string.menu_settings)) },
-                        onClick = { expanded = false; onOpenSettings() }
-                    )
+                    MenuSectionLabel(stringResource(R.string.menu_section_sample))
+                    NeuroMenuItem("⬇", stringResource(R.string.import_sample)) { expanded = false; onImport() }
+                    NeuroMenuItem("↺", stringResource(R.string.reset_parameters)) { expanded = false; onReset() }
+
+                    MenuDivider()
+                    MenuSectionLabel(stringResource(R.string.menu_section_recording))
+                    NeuroMenuItem("⬆", stringResource(R.string.export_last_recording), enabled = canExport) { expanded = false; onExport() }
+                    NeuroMenuItem("↗", stringResource(R.string.btn_share), enabled = canExport) { expanded = false; onShare() }
+
+                    MenuDivider()
+                    NeuroMenuItem("⚙", stringResource(R.string.menu_settings), accent = true) { expanded = false; onOpenSettings() }
                 }
             }
         }
     }
 }
 
+// ── Ayarlar menüsü yapı taşları ──────────────────────────────────────
+
 @Composable
-private fun PulsingStatus(text: String, active: Boolean) {
-    val transition = rememberInfiniteTransition(label = "statusPulse")
-    val alpha by transition.animateFloat(
-        initialValue = if (active) .55f else .7f,
-        targetValue = 1f,
-        animationSpec = infiniteRepeatable(tween(1100), RepeatMode.Reverse),
-        label = "statusAlpha"
-    )
+private fun MenuSectionLabel(text: String) {
     Text(
-        text,
-        color = (if (active) NeonCyan else TextMuted).copy(alpha = alpha),
+        text.uppercase(),
+        color = TextMuted,
         fontFamily = FontFamily.Monospace,
-        fontSize = 9.sp,
+        fontSize = 8.sp,
         fontWeight = FontWeight.Bold,
-        letterSpacing = .8.sp
+        letterSpacing = 1.4.sp,
+        modifier = Modifier.padding(start = 14.dp, end = 14.dp, top = 8.dp, bottom = 2.dp)
+    )
+}
+
+@Composable
+private fun MenuDivider() {
+    Divider(
+        color = BorderColor.copy(alpha = 0.35f),
+        thickness = 1.dp,
+        modifier = Modifier.padding(vertical = 5.dp)
+    )
+}
+
+@Composable
+private fun NeuroMenuItem(
+    glyph: String,
+    label: String,
+    enabled: Boolean = true,
+    accent: Boolean = false,
+    onClick: () -> Unit
+) {
+    DropdownMenuItem(
+        leadingIcon = {
+            Box(
+                Modifier
+                    .size(26.dp)
+                    .background(
+                        if (accent) NeonCyan.copy(alpha = .12f) else SurfaceMid.copy(alpha = .8f),
+                        RoundedCornerShape(6.dp)
+                    ),
+                contentAlignment = Alignment.Center
+            ) {
+                Text(
+                    glyph,
+                    color = when {
+                        !enabled -> TextMuted.copy(alpha = .4f)
+                        accent -> NeonCyan
+                        else -> TextSecondary
+                    },
+                    fontSize = 13.sp
+                )
+            }
+        },
+        text = {
+            Text(
+                label,
+                color = when {
+                    !enabled -> TextMuted.copy(alpha = .4f)
+                    accent -> NeonCyanBright
+                    else -> TextPrimary
+                },
+                fontSize = 12.sp,
+                fontFamily = FontFamily.Monospace,
+                fontWeight = if (accent) FontWeight.Bold else FontWeight.Medium
+            )
+        },
+        enabled = enabled,
+        onClick = onClick,
+        contentPadding = PaddingValues(horizontal = 14.dp, vertical = 2.dp),
+        modifier = Modifier.height(40.dp)
     )
 }
 
@@ -360,11 +375,12 @@ private fun TransportPanel(
     val loadSampleLabel = stringResource(R.string.load_your_sample_cd)
     Surface(
         modifier = modifier.fillMaxWidth(),
-        color = SurfaceDark.copy(alpha = .88f),
-        shape = RoundedCornerShape(5.dp),
-        border = BorderStroke(1.dp, Color.White.copy(alpha = .09f))
+        color = SurfaceDark.copy(alpha = .92f),
+        shape = RoundedCornerShape(DesignTokens.radiusMedium),
+        border = BorderStroke(1.dp, Color.White.copy(alpha = .08f)),
+        shadowElevation = 3.dp
     ) {
-        Column(Modifier.padding(10.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Column(Modifier.padding(DesignTokens.spacingMd), verticalArrangement = Arrangement.spacedBy(DesignTokens.spacingSm)) {
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                 Text(
                     stringResource(R.string.signal_monitor),
@@ -384,7 +400,7 @@ private fun TransportPanel(
             }
             Box(
                 Modifier.fillMaxWidth().height(72.dp)
-                    .background(DeepBlack.copy(alpha = .85f), RoundedCornerShape(3.dp))
+                    .background(DeepBlack.copy(alpha = .85f), RoundedCornerShape(DesignTokens.radiusSmall))
                     .then(
                         if (!isAudioLoaded) Modifier.clickable(
                             enabled = !isLoading,
@@ -412,10 +428,50 @@ private fun TransportPanel(
                     )
                     TextButton(
                         onClick = onImport,
+                        enabled = !isLoading,
                         modifier = Modifier.align(Alignment.TopEnd),
                         contentPadding = PaddingValues(horizontal = 8.dp, vertical = 0.dp)
                     ) {
                         Text(stringResource(R.string.btn_change), color = NeonCyanBright, fontSize = 9.sp, fontFamily = FontFamily.Monospace)
+                    }
+                    // Yeni dosya seçildiğinde decode sürerken waveform'un üstünde
+                    // yarı saydam "ÇÖZÜMLENİYOR" katmanı göster
+                    if (isLoading) {
+                        val decodeTransition = rememberInfiniteTransition(label = "decodeOverlay")
+                        val decodeAlpha by decodeTransition.animateFloat(
+                            initialValue = .5f,
+                            targetValue = 1f,
+                            animationSpec = infiniteRepeatable(
+                                tween(600, easing = FastOutSlowInEasing),
+                                RepeatMode.Reverse
+                            ),
+                            label = "decodeOverlayAlpha"
+                        )
+                        Box(
+                            Modifier
+                                .matchParentSize()
+                                .background(DeepBlack.copy(alpha = .78f), RoundedCornerShape(DesignTokens.radiusSmall)),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                CircularProgressIndicator(
+                                    modifier = Modifier.size(14.dp),
+                                    color = NeonCyan,
+                                    strokeWidth = 2.dp
+                                )
+                                Text(
+                                    stringResource(R.string.decoding_audio),
+                                    color = NeonCyan.copy(alpha = decodeAlpha),
+                                    fontFamily = FontFamily.Monospace,
+                                    fontSize = 11.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    letterSpacing = 1.sp
+                                )
+                            }
+                        }
                     }
                 } else {
                     val promptTransition = rememberInfiniteTransition(label = "loadPrompt")
@@ -441,23 +497,26 @@ private fun TransportPanel(
                     }
                 }
             }
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                TechAction(
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(DesignTokens.spacingSm)) {
+                ProButton(
                     label = if (isPlaying) stringResource(R.string.btn_stop) else stringResource(R.string.btn_play),
                     modifier = Modifier.weight(1f),
-                    primary = true,
+                    tier = ButtonTier.PRIMARY,
                     enabled = isAudioLoaded,
+                    active = isPlaying,
                     onClick = onPlay
                 )
-                TechAction(
+                ProButton(
                     label = if (granular) stringResource(R.string.btn_grain) else stringResource(R.string.btn_loop),
                     modifier = Modifier.weight(1f),
+                    tier = ButtonTier.SECONDARY,
                     active = granular,
                     onClick = onMode
                 )
-                TechAction(
+                ProButton(
                     label = if (isRecording) stringResource(R.string.btn_export) else stringResource(R.string.btn_rec_wav),
                     modifier = Modifier.weight(1f),
+                    tier = if (isRecording) ButtonTier.DANGER else ButtonTier.SECONDARY,
                     active = isRecording,
                     enabled = isPlaying,
                     onClick = onRecord
@@ -477,44 +536,11 @@ private fun TransportPanel(
 }
 
 @Composable
-private fun TechAction(
-    label: String,
-    modifier: Modifier = Modifier,
-    primary: Boolean = false,
-    active: Boolean = false,
-    enabled: Boolean = true,
-    onClick: () -> Unit
-) {
-    Button(
-        onClick = onClick,
-        enabled = enabled,
-        modifier = modifier
-            .heightIn(min = 44.dp)
-            .neonPulse(if (active) NeonPink else NeonCyan, enabled = enabled && (active || primary))
-            .pressScale(enabled = enabled),
-        shape = RoundedCornerShape(3.dp),
-        border = BorderStroke(1.dp, if (active || primary) NeonCyan.copy(alpha = .65f) else BorderColor),
-        contentPadding = PaddingValues(horizontal = 5.dp),
-        colors = ButtonDefaults.buttonColors(
-            containerColor = when {
-                active -> NeonPink
-                primary -> NeonCyan
-                else -> SurfaceMid
-            },
-            contentColor = if (active || primary) DeepBlack else TextPrimary,
-            disabledContainerColor = SurfaceMid.copy(alpha = .5f),
-            disabledContentColor = TextMuted
-        )
-    ) {
-        Text(label, fontFamily = FontFamily.Monospace, fontSize = 9.sp, fontWeight = FontWeight.Bold, maxLines = 1)
-    }
-}
-
-@Composable
 private fun NeuroNavigation(selected: Int, onSelected: (Int) -> Unit) {
     Surface(
         color = Color(0xF20E0E10),
-        border = BorderStroke(1.dp, Color.White.copy(alpha = .1f))
+        border = BorderStroke(1.dp, Color.White.copy(alpha = .08f)),
+        shadowElevation = 8.dp
     ) {
         Row(Modifier.fillMaxWidth().height(64.dp)) {
             val tabLabels = listOf(
@@ -582,8 +608,17 @@ private fun NeuroNavigation(selected: Int, onSelected: (Int) -> Unit) {
                     Box(
                         Modifier
                             .width(indicatorWidth)
-                            .height(2.dp)
-                            .background(NeonCyan)
+                            .height(2.5.dp)
+                            .background(
+                                brush = androidx.compose.ui.graphics.Brush.horizontalGradient(
+                                    colors = listOf(
+                                        NeonCyan.copy(alpha = 0.3f),
+                                        NeonCyan,
+                                        NeonCyan.copy(alpha = 0.3f)
+                                    )
+                                ),
+                                shape = RoundedCornerShape(1.25.dp)
+                            )
                     )
                 }
             }

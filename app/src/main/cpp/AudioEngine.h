@@ -13,6 +13,7 @@
 #include <mutex>
 #include <condition_variable>
 #include "RingBuffer.h"
+#include "FxChain.h"
 
 #include <cstdint>
 #include <climits>
@@ -113,6 +114,11 @@ public:
 
     void setFxEnabled(int fxId, bool enabled);
 
+    // ── Modüler FX Zinciri (slot tabanlı, FL Studio tarzı) ────────────────────
+    void setFxSlot(int slot, int type, bool enabled) { mFxChain.setSlot(slot, type, enabled); }
+    void setFxSlotParam(int slot, int index, float value) { mFxChain.setParam(slot, index, value); }
+    int  getOutputSampleRate() const { return mOutputSampleRate.load(); }
+
     // ── Parametrik EQ (3-band) + Filter rezonans + Reverb damping ─────────────
     void setEqLowFreq(float hz);
     void setEqLowGain(float db);
@@ -199,7 +205,7 @@ private:
     void publishVisualGrains();
     std::atomic<float> mVisualGrainData[MAX_GRAINS * 7]{};
     std::atomic<int> mVisualGrainCount{0};
-    static constexpr int ANALYSIS_FRAME_SIZE = 512;
+    static constexpr int ANALYSIS_FRAME_SIZE = 2048;
     std::array<std::atomic<float>, ANALYSIS_FRAME_SIZE> mOutputAnalysis{};
     std::atomic<int> mAnalysisWriteIndex{0};
 
@@ -467,6 +473,7 @@ private:
 
     void processFxStereo(float* outBuffer, int numFrames, int sampleRate);
     void processMasterSafety(float* outBuffer, int numFrames);
+    fxchain::FxChain mFxChain;   // Slot tabanlı modüler efekt zinciri
     float mDcPrevInputL = 0.0f;
     float mDcPrevInputR = 0.0f;
     float mDcPrevOutputL = 0.0f;

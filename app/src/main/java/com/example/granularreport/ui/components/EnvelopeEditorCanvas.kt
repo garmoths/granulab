@@ -29,6 +29,9 @@ import kotlin.math.sqrt
 
 data class EnvelopePoint(var x: Float, var y: Float, var curveType: Int = 0)
 
+/** Sürüklerken iki nokta arasında korunan minimum yatay boşluk. */
+private const val MIN_POINT_GAP = 0.004f
+
 /** Curve interpolation types for segments */
 enum class CurveType(val label: String) {
     COSINE("S"),      // Smooth S-curve
@@ -79,6 +82,11 @@ fun EnvelopeEditorCanvas(
     var dragIndex by remember { mutableIntStateOf(-1) }
     var isDragging by remember { mutableStateOf(false) }
 
+    // Gesture blokları pointerInput(Unit) ile sabitlenir; güncel liste buradan okunur.
+    // pointerInput(points) kullanılsaydı her drag frame'inde gesture yeniden başlar
+    // ve sürükleme takıla takıla ilerlerdi.
+    val currentPoints by rememberUpdatedState(points)
+
     // Larger touch target in dp converted to normalized fraction
     val density = LocalDensity.current
     val touchRadiusPx = with(density) { 28.dp.toPx() }
@@ -89,14 +97,15 @@ fun EnvelopeEditorCanvas(
     Canvas(
         modifier = modifier
             .fillMaxSize()
-            .pointerInput(points) {
+            .pointerInput(Unit) {
                 detectTapGestures(
                     onDoubleTap = { position ->
                         // Add new point on double-tap
-                        if (points.size < 16) {
+                        val pts = currentPoints
+                        if (pts.size < 16) {
                             val nx = (position.x / size.width).coerceIn(0.01f, 0.99f)
                             val ny = 1f - (position.y / size.height).coerceIn(0f, 1f)
-                            val newPoints = points.toMutableList()
+                            val newPoints = pts.toMutableList()
                             newPoints.add(EnvelopePoint(nx, ny, 0))
                             onPointsChanged(newPoints.sortedBy { it.x })
                             haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
@@ -104,9 +113,10 @@ fun EnvelopeEditorCanvas(
                     },
                     onLongPress = { position ->
                         // Long-press: cycle curve type of nearest point
-                        val nearest = findNearestPoint(position, points, size.width.toFloat(), size.height.toFloat(), touchRadiusPx * 1.5f)
+                        val pts = currentPoints
+                        val nearest = findNearestPoint(position, pts, size.width.toFloat(), size.height.toFloat(), touchRadiusPx * 1.5f)
                         if (nearest >= 0) {
-                            val newPoints = points.toMutableList()
+                            val newPoints = pts.toMutableList()
                             val current = newPoints[nearest].curveType
                             newPoints[nearest] = newPoints[nearest].copy(
                                 curveType = (current + 1) % 4
@@ -118,10 +128,10 @@ fun EnvelopeEditorCanvas(
                     onPress = { /* reserved */ }
                 )
             }
-            .pointerInput(points) {
+            .pointerInput(Unit) {
                 detectDragGestures(
                     onDragStart = { position ->
-                        val nearest = findNearestPoint(position, points, size.width.toFloat(), size.height.toFloat(), touchRadiusPx)
+                        val nearest = findNearestPoint(position, currentPoints, size.width.toFloat(), size.height.toFloat(), touchRadiusPx)
                         dragIndex = nearest
                         isDragging = nearest >= 0
                         if (nearest >= 0) {
@@ -130,10 +140,11 @@ fun EnvelopeEditorCanvas(
                     },
                     onDragEnd = {
                         // Remove point if dragged below canvas bottom
-                        if (dragIndex >= 0 && dragIndex < points.size && points.size > 2) {
-                            val pt = points[dragIndex]
+                        val pts = currentPoints
+                        if (dragIndex >= 0 && dragIndex < pts.size && pts.size > 2) {
+                            val pt = pts[dragIndex]
                             if (pt.y < -0.08f) {
-                                val newPoints = points.toMutableList()
+                                val newPoints = pts.toMutableList()
                                 newPoints.removeAt(dragIndex)
                                 onPointsChanged(newPoints.sortedBy { it.x })
                                 haptic.performHapticFeedback(HapticFeedbackType.LongPress)
@@ -144,28 +155,33 @@ fun EnvelopeEditorCanvas(
                     },
                     onDragCancel = { dragIndex = -1; isDragging = false }
                 ) { change, _ ->
-                    if (dragIndex >= 0 && dragIndex < points.size) {
+                    change.consume()
+                    val pts = currentPoints
+                    if (dragIndex >= 0 && dragIndex < pts.size) {
                         val w = size.width.toFloat()
                         val h = size.height.toFloat()
                         val rawNx = change.position.x / w
                         val rawNy = 1f - (change.position.y / h)
 
-                        // First & last points: lock X to 0 and 1
-                        val sorted = points.sortedBy { it.x }
-                        val isFirst = points[dragIndex] == sorted.firstOrNull()
-                        val isLast = points[dragIndex] == sorted.lastOrNull()
-
+                        // Liste her zaman x'e göre sıralı tutulur; sürükleme sırasında
+                        // yeniden sıralamak yerine X komşu noktalar arasına kilitlenir.
+                        // Böylece dragIndex sabit kalır ve node parmaktan kaçmaz.
+                        val isFirst = dragIndex == 0
+                        val isLast = dragIndex == pts.lastIndex
                         val nx = when {
                             isFirst -> 0f
                             isLast -> 1f
-                            else -> rawNx.coerceIn(0.01f, 0.99f)
+                            else -> rawNx.coerceIn(
+                                pts[dragIndex - 1].x + MIN_POINT_GAP,
+                                pts[dragIndex + 1].x - MIN_POINT_GAP
+                            )
                         }
                         // Allow dragging below 0 for deletion gesture
                         val ny = rawNy.coerceIn(-0.25f, 1f)
 
-                        val newPoints = points.toMutableList()
+                        val newPoints = pts.toMutableList()
                         newPoints[dragIndex] = newPoints[dragIndex].copy(x = nx, y = ny)
-                        onPointsChanged(newPoints.sortedBy { it.x })
+                        onPointsChanged(newPoints)
                     }
                 }
             }
@@ -255,7 +271,7 @@ fun EnvelopeEditorCanvas(
             val cType = pt.curveType.coerceIn(0, 3)
 
             // Check if this point is being dragged
-            val isBeingDragged = isDragging && points.indexOf(pt) == dragIndex
+            val isBeingDragged = isDragging && idx == dragIndex
             val isInDeleteZone = pt.y < 0f
 
             val handleColor = when {

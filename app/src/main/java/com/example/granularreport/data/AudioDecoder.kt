@@ -43,7 +43,32 @@ object AudioDecoder {
                 Log.e(TAG, "MediaExtractor dataSource ayarlanamadı: ${e.message}")
                 return@withContext null
             }
+            decodeExtractor(extractor)
+        }
+    }
 
+    /**
+     * APK içindeki bir asset ses dosyasını (FLAC/WAV/MP3) çözer.
+     * Fabrika sample paketi için kullanılır.
+     */
+    suspend fun decodeAssetToFloatArray(context: Context, assetPath: String): Pair<FloatArray, Int>? {
+        return withContext(Dispatchers.IO) {
+            val extractor = MediaExtractor()
+            try {
+                context.assets.openFd(assetPath).use { afd ->
+                    extractor.setDataSource(afd.fileDescriptor, afd.startOffset, afd.length)
+                }
+            } catch (e: Exception) {
+                Log.e(TAG, "Asset açılamadı ($assetPath): ${e.message}")
+                extractor.release()
+                return@withContext null
+            }
+            decodeExtractor(extractor)
+        }
+    }
+
+    /** Ortak decode döngüsü: seçili extractor'daki ilk ses track'ini PCM Float32'ye çevirir. */
+    private fun decodeExtractor(extractor: MediaExtractor): Pair<FloatArray, Int>? {
             var audioFormat: MediaFormat? = null
             var trackIndex = -1
 
@@ -61,14 +86,14 @@ object AudioDecoder {
             if (audioFormat == null || trackIndex == -1) {
                 Log.e(TAG, "Ses track'i bulunamadı.")
                 extractor.release()
-                return@withContext null
+                return null
             }
 
             extractor.selectTrack(trackIndex)
 
             val sampleRate = audioFormat.getInteger(MediaFormat.KEY_SAMPLE_RATE)
             val channelCount = audioFormat.getInteger(MediaFormat.KEY_CHANNEL_COUNT)
-            val mime = audioFormat.getString(MediaFormat.KEY_MIME) ?: return@withContext null
+            val mime = audioFormat.getString(MediaFormat.KEY_MIME) ?: return null
 
             Log.d(TAG, "Çözülüyor: MIME: $mime, SR: $sampleRate, Channels: $channelCount")
 
@@ -81,7 +106,7 @@ object AudioDecoder {
             } catch (e: Exception) {
                 Log.e(TAG, "Codec başlatılamadı: ${e.message}")
                 extractor.release()
-                return@withContext null
+                return null
             }
 
             val pcmOutputStream = ByteArrayOutputStream()
@@ -167,7 +192,7 @@ object AudioDecoder {
             val pcmBytes = pcmOutputStream.toByteArray()
             if (exceededMemoryLimit || pcmBytes.isEmpty()) {
                 Log.e(TAG, "PCM verisi alınamadı.")
-                return@withContext null
+                return null
             }
 
             Log.d(TAG, "Dekodlama bitti. Boyut: ${pcmBytes.size} bayt.")
@@ -177,8 +202,7 @@ object AudioDecoder {
             // Eğer dosya stereo ise, mono'ya dönüştür (sol ve sağ kanalı toplayıp ikiye böl)
             val floatArray = convertPcmToMonoFloatArray(pcmBytes, outputChannels, outputEncoding)
 
-            return@withContext Pair(floatArray, sampleRate)
-        }
+            return Pair(floatArray, sampleRate)
     }
 
     private fun convertPcmToMonoFloatArray(pcmBytes: ByteArray, channelCount: Int, encoding: Int): FloatArray {

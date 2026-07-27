@@ -24,6 +24,9 @@ import com.example.granularreport.ui.navigation.AppNavigation
 import com.example.granularreport.ui.theme.DeepBlack
 import com.example.granularreport.ui.theme.GranularReportTheme
 import java.io.File
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -88,13 +91,22 @@ class MainActivity : ComponentActivity() {
                     AppNavigation(
                         viewModel = viewModel,
                         onPickWavFile = ::openAudioPicker,
-                        onExportRecording = { recordingExporter.launch("Granular_Recording.wav") },
+                        onExportRecording = { recordingExporter.launch(exportFileName()) },
                         onShareRecording = ::shareRecording,
                         onImportPreset = ::openPresetImporter
                     )
                 }
             }
         }
+        handleViewIntent(intent)
+    }
+
+    /** Dışarıdan (dosya yöneticisi, paylaşım vb.) açılan .granulab preset dosyasını yükler. */
+    private fun handleViewIntent(intent: Intent?) {
+        if (intent?.action != Intent.ACTION_VIEW) return
+        val uri = intent.data ?: return
+        viewModel.importPreset(this, uri)
+        AnalyticsTracker.trackImportPreset()
     }
 
     override fun onStop() {
@@ -122,6 +134,7 @@ class MainActivity : ComponentActivity() {
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         audioPickerOpen = false
+        handleViewIntent(intent)
     }
 
     private fun openAudioPicker() {
@@ -138,6 +151,14 @@ class MainActivity : ComponentActivity() {
             )
         }
             .onFailure { audioPickerOpen = false }
+    }
+
+    /** Her dışa aktarmada benzersiz ad üretir; kaydın zaman damgalı adını kullanır, yoksa yenisini oluşturur. */
+    private fun exportFileName(): String {
+        val recordingName = viewModel.lastRecordingPath.value?.let { File(it).name }
+        if (!recordingName.isNullOrBlank() && recordingName.endsWith(".wav")) return recordingName
+        val stamp = SimpleDateFormat("yyyyMMdd_HHmmss", Locale.US).format(Date())
+        return "Granular_$stamp.wav"
     }
 
     private fun shareRecording() {

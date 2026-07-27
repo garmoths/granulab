@@ -44,6 +44,7 @@ fun SettingsScreen(
         Modifier
             .fillMaxSize()
             .background(DeepBlack)
+            .windowInsetsPadding(WindowInsets.safeDrawing)
             .verticalScroll(rememberScrollState())
             .padding(16.dp),
         verticalArrangement = Arrangement.spacedBy(2.dp)

@@ -238,8 +238,12 @@ class GranularViewModel(application: Application) : AndroidViewModel(application
     private val _outputWaveform = MutableStateFlow(FloatArray(0))
     val outputWaveform: StateFlow<FloatArray> = _outputWaveform.asStateFlow()
 
-    private val _outputSpectrum = MutableStateFlow(FloatArray(32))
+    private val _outputSpectrum = MutableStateFlow(FloatArray(SPECTRUM_BANDS))
     val outputSpectrum: StateFlow<FloatArray> = _outputSpectrum.asStateFlow()
+
+    // Spectrum peak-hold işaretleri (profesyonel analizör davranışı)
+    private val _outputSpectrumPeaks = MutableStateFlow(FloatArray(SPECTRUM_BANDS))
+    val outputSpectrumPeaks: StateFlow<FloatArray> = _outputSpectrumPeaks.asStateFlow()
 
     private var visualSyncJob: Job? = null
     private var transportJob: Job? = null  // İlerleyen okuma kafası
@@ -334,6 +338,7 @@ class GranularViewModel(application: Application) : AndroidViewModel(application
         midiController.initialize()
         loadMacroBindings()
 
+        presetStore.seedFactoryPresetsOnce()
         refreshPresetList()
         val storedPreset = presetStore.load()
         storedPreset?.let { preset ->
@@ -481,15 +486,12 @@ class GranularViewModel(application: Application) : AndroidViewModel(application
         // when the user actively moves the pad.
         _xyPadX.value = preset.xyPadX.coerceIn(0f, 1f)
         _xyPadY.value = preset.xyPadY.coerceIn(0f, 1f)
-        val normalizedEffects = preset.fxEffects.map { effect ->
-            val defaults = defaultFxEffects().first { it.type == effect.type }
-            effect.copy(params = defaults.params + effect.params)
+        // Preset'teki FX zincirini yükle: eksik parametreler spec varsayılanıyla
+        // tamamlanır, sıra korunur (slot sırası = liste sırası).
+        val normalizedEffects = preset.fxEffects.take(FX_MAX_SLOTS).map { effect ->
+            effect.copy(params = effect.type.defaultParams() + effect.params)
         }
-        _fxEffects.value = normalizedEffects
-        normalizedEffects.forEach { effect ->
-            NativeAudioEngine.setFxEnabled(effect.type.ordinal, effect.isEnabled)
-            effect.params.forEach { (key, value) -> sendFxParameter(effect.type, key, value) }
-        }
+        updateFxEffects(normalizedEffects)
     }
 
     fun saveCurrentPreset() {
@@ -852,9 +854,7 @@ class GranularViewModel(application: Application) : AndroidViewModel(application
         if (FactorySamplePack.isAlreadyLoaded(app) && _isAudioLoaded.value) return
         setLoading(true)
         viewModelScope.launch {
-            val samples = withContext(Dispatchers.Default) {
-                FactorySamplePack.generate()
-            }
+            val samples = FactorySamplePack.load(app)
             val results = samples.map { sample ->
                 AudioLoadResult(sample.data, sample.sampleRate, sample.name)
             }
@@ -1005,122 +1005,95 @@ class GranularViewModel(application: Application) : AndroidViewModel(application
         }
     }
 
-    // ── FX Rack ────────────────────────────────────────────────────────
-    fun toggleFxEffect(effectId: String) {
-        val updatedEffects = _fxEffects.value.map {
-            if (it.id == effectId) {
-                val newState = !it.isEnabled
-                
-                // Map based on the FxType enum ordinal (0=FILTER, 1=DELAY, 2=REVERB, 3=CHORUS)
-                val fxIndex = it.type.ordinal
-                NativeAudioEngine.setFxEnabled(fxIndex, newState)
-                
-                it.copy(isEnabled = newState)
+    // ── FX Rack (slot tabanlı modüler zincir) ──────────────────────────
+    /**
+     * Kotlin listesini native slot zinciriyle eşitler: listedeki sıra = slot
+     * sırası. Kullanılmayan slotlar boşaltılır (-1).
+     */
+    private fun syncFxChainToEngine(effects: List<FxEffect>) {
+        for (slot in 0 until FX_MAX_SLOTS) {
+            val effect = effects.getOrNull(slot)
+            if (effect == null) {
+                NativeAudioEngine.setFxSlot(slot, -1, false)
             } else {
-                it
+                NativeAudioEngine.setFxSlot(slot, effect.type.ordinal, effect.isEnabled)
+                effect.type.params.forEachIndexed { paramIndex, spec ->
+                    val value = effect.params[spec.key] ?: spec.default
+                    NativeAudioEngine.setFxSlotParam(slot, paramIndex, value)
+                }
             }
         }
-        _fxEffects.value = updatedEffects
+    }
+
+    private fun updateFxEffects(effects: List<FxEffect>) {
+        _fxEffects.value = effects
+        syncFxChainToEngine(effects)
+    }
+
+    fun toggleFxEffect(effectId: String) {
+        updateFxEffects(_fxEffects.value.map {
+            if (it.id == effectId) it.copy(isEnabled = !it.isEnabled) else it
+        })
     }
 
     fun setAllFxEnabled(enabled: Boolean) {
-        _fxEffects.value
-            .filter { it.isEnabled != enabled }
-            .forEach { toggleFxEffect(it.id) }
+        updateFxEffects(_fxEffects.value.map { it.copy(isEnabled = enabled) })
     }
 
     fun addFxEffect(type: FxType) {
-        val effect = defaultFxEffects().first { it.type == type }
-        _fxEffects.value = _fxEffects.value + effect
-        effect.params.forEach { (key, value) -> sendFxParameter(type, key, value) }
+        if (_fxEffects.value.size >= FX_MAX_SLOTS) {
+            _statusMessage.value = str(R.string.fx_rack_full, FX_MAX_SLOTS)
+            return
+        }
+        updateFxEffects(_fxEffects.value + newFxEffect(type))
     }
 
-    fun addNextFxEffect() {
-        val currentTypes = _fxEffects.value.map { it.type }
-        val availableType = FxType.values().firstOrNull { it !in currentTypes }
-        if (availableType != null) {
-            addFxEffect(availableType)
+    /** Cihazdan seçilen dosyadaki efekt(ler)i rafa ekler. */
+    fun importFxEffects(context: Context, uri: Uri) {
+        val imported = PresetSharing.importFxEffects(context, uri)
+        if (imported.isNullOrEmpty()) {
+            _errorEvent.value = ErrorEvent(
+                str(R.string.error_title_generic),
+                str(R.string.error_fx_import_failed)
+            )
+            return
         }
+        val free = FX_MAX_SLOTS - _fxEffects.value.size
+        if (free <= 0) {
+            _statusMessage.value = str(R.string.fx_rack_full, FX_MAX_SLOTS)
+            return
+        }
+        val toAdd = imported.take(free)
+        updateFxEffects(_fxEffects.value + toAdd)
+        _statusMessage.value = str(R.string.fx_import_done, toAdd.size)
     }
 
     fun removeFxEffect(id: String) {
-        val effectToRemove = _fxEffects.value.find { it.id == id }
-        effectToRemove?.let {
-            NativeAudioEngine.setFxEnabled(it.type.ordinal, false)
-        }
-        _fxEffects.value = _fxEffects.value.filter { it.id != id }
+        updateFxEffects(_fxEffects.value.filter { it.id != id })
+    }
+
+    /** Efekti zincir içinde yukarı/aşağı taşır (delta -1 veya +1). */
+    fun moveFxEffect(id: String, delta: Int) {
+        val effects = _fxEffects.value.toMutableList()
+        val from = effects.indexOfFirst { it.id == id }
+        val to = from + delta
+        if (from < 0 || to < 0 || to >= effects.size) return
+        val item = effects.removeAt(from)
+        effects.add(to, item)
+        updateFxEffects(effects)
     }
 
     fun resetFxRack() {
-        _fxEffects.value = defaultFxEffects()
-        _fxEffects.value.forEach { effect ->
-            NativeAudioEngine.setFxEnabled(effect.type.ordinal, effect.isEnabled)
-            effect.params.forEach { (key, value) -> sendFxParameter(effect.type, key, value) }
-        }
+        updateFxEffects(defaultFxEffects())
     }
 
     fun setFxParameter(effectId: String, key: String, value: Float) {
         val effect = _fxEffects.value.firstOrNull { it.id == effectId } ?: return
-        val safe = when (effect.type to key) {
-            FxType.FILTER to "mix",
-            FxType.DELAY to "mix",
-            FxType.REVERB to "mix",
-            FxType.CHORUS to "mix",
-            FxType.EQ to "mix" -> value.coerceIn(0f, 1f)
-            FxType.FILTER to "cutoff" -> value.coerceIn(0f, 1f)
-            FxType.FILTER to "reso" -> value.coerceIn(0f, 1f)
-            FxType.DELAY to "time" -> value.coerceIn(.05f, 1.5f)
-            FxType.DELAY to "feedback" -> value.coerceIn(0f, .92f)
-            FxType.REVERB to "decay" -> value.coerceIn(0f, .95f)
-            FxType.REVERB to "damping" -> value.coerceIn(0f, 1f)
-            FxType.REVERB to "size" -> value.coerceIn(0f, 1f)
-            FxType.REVERB to "preDelay" -> value.coerceIn(0f, 100f)
-            FxType.REVERB to "width" -> value.coerceIn(0f, 2f)
-            FxType.CHORUS to "rate" -> value.coerceIn(.1f, 5f)
-            FxType.CHORUS to "depth" -> value.coerceIn(.001f, .02f)
-            FxType.EQ to "lowFreq" -> value.coerceIn(20f, 500f)
-            FxType.EQ to "lowGain" -> value.coerceIn(-15f, 15f)
-            FxType.EQ to "midFreq" -> value.coerceIn(200f, 8000f)
-            FxType.EQ to "midGain" -> value.coerceIn(-15f, 15f)
-            FxType.EQ to "midQ" -> value.coerceIn(.3f, 6f)
-            FxType.EQ to "highFreq" -> value.coerceIn(1500f, 18000f)
-            FxType.EQ to "highGain" -> value.coerceIn(-15f, 15f)
-            else -> return
-        }
-        _fxEffects.value = _fxEffects.value.map {
+        val spec = effect.type.params.firstOrNull { it.key == key } ?: return
+        val safe = value.coerceIn(spec.min, spec.max)
+        updateFxEffects(_fxEffects.value.map {
             if (it.id == effectId) it.copy(params = it.params + (key to safe)) else it
-        }
-        sendFxParameter(effect.type, key, safe)
-    }
-
-    private fun sendFxParameter(type: FxType, key: String, value: Float) {
-        val id = when (type to key) {
-            FxType.FILTER to "mix" -> NativeAudioEngine.PARAM_FILTER_MIX
-            FxType.DELAY to "mix" -> NativeAudioEngine.PARAM_DELAY_MIX
-            FxType.REVERB to "mix" -> NativeAudioEngine.PARAM_REVERB_MIX
-            FxType.CHORUS to "mix" -> NativeAudioEngine.PARAM_CHORUS_MIX
-            FxType.EQ to "mix" -> NativeAudioEngine.PARAM_EQ_MIX
-            FxType.FILTER to "cutoff" -> NativeAudioEngine.PARAM_FILTER_CUTOFF
-            FxType.FILTER to "reso" -> NativeAudioEngine.PARAM_FILTER_RESO
-            FxType.DELAY to "time" -> NativeAudioEngine.PARAM_DELAY_TIME
-            FxType.DELAY to "feedback" -> NativeAudioEngine.PARAM_DELAY_FEEDBACK
-            FxType.REVERB to "decay" -> NativeAudioEngine.PARAM_REVERB_DECAY
-            FxType.REVERB to "damping" -> NativeAudioEngine.PARAM_REVERB_DAMPING
-            FxType.REVERB to "size" -> NativeAudioEngine.PARAM_REVERB_SIZE
-            FxType.REVERB to "preDelay" -> NativeAudioEngine.PARAM_REVERB_PRE_DELAY
-            FxType.REVERB to "width" -> NativeAudioEngine.PARAM_REVERB_WIDTH
-            FxType.CHORUS to "rate" -> NativeAudioEngine.PARAM_CHORUS_RATE
-            FxType.CHORUS to "depth" -> NativeAudioEngine.PARAM_CHORUS_DEPTH
-            FxType.EQ to "lowFreq" -> NativeAudioEngine.PARAM_EQ_LOW_FREQ
-            FxType.EQ to "lowGain" -> NativeAudioEngine.PARAM_EQ_LOW_GAIN
-            FxType.EQ to "midFreq" -> NativeAudioEngine.PARAM_EQ_MID_FREQ
-            FxType.EQ to "midGain" -> NativeAudioEngine.PARAM_EQ_MID_GAIN
-            FxType.EQ to "midQ" -> NativeAudioEngine.PARAM_EQ_MID_Q
-            FxType.EQ to "highFreq" -> NativeAudioEngine.PARAM_EQ_HIGH_FREQ
-            FxType.EQ to "highGain" -> NativeAudioEngine.PARAM_EQ_HIGH_GAIN
-            else -> return
-        }
-        NativeAudioEngine.setParameter(id, value)
+        })
     }
 
     fun setRandomDistribution(distribution: RandomDistribution) {
@@ -1346,37 +1319,27 @@ class GranularViewModel(application: Application) : AndroidViewModel(application
                 val outputFrame = NativeAudioEngine.getOutputAnalysis()
                 if (outputFrame.isNotEmpty()) {
                     _outputWaveform.value = outputFrame
-                    _outputSpectrum.value = calculateSpectrum(outputFrame)
+                    _outputSpectrum.value = SpectrumAnalyzer.analyze(
+                        outputFrame,
+                        NativeAudioEngine.getOutputSampleRate()
+                    )
+                    _outputSpectrumPeaks.value = SpectrumAnalyzer.peaks()
                 }
                 delay(16L) // ~60 fps for smooth grain animation
             }
             prevGrainPositions.clear()
             _activeGrains.value = emptyList()
-        }
-    }
-
-    private fun calculateSpectrum(frame: FloatArray, bandCount: Int = 32): FloatArray {
-        if (frame.size < 8) return FloatArray(bandCount)
-        val size = frame.size
-        val maximumBin = size / 2 - 1
-        return FloatArray(bandCount) { band ->
-            val fraction = band.toFloat() / (bandCount - 1).coerceAtLeast(1)
-            val bin = kotlin.math.exp(fraction * ln(maximumBin.toFloat()))
-                .toInt()
-                .coerceIn(1, maximumBin)
-            var real = 0.0
-            var imaginary = 0.0
-            for (index in frame.indices) {
-                val hann = .5 - .5 * cos(2.0 * PI * index / (size - 1))
-                val angle = 2.0 * PI * bin * index / size
-                val sample = frame[index] * hann
-                real += sample * cos(angle)
-                imaginary -= sample * sin(angle)
+            // Profesyonel analizör davranışı: durunca çubuklar donmaz, tabana süzülür.
+            SpectrumAnalyzer.reset()
+            var bars = _outputSpectrum.value
+            var peaks = _outputSpectrumPeaks.value
+            while (!_isPlaying.value && (bars.any { it > 0f } || peaks.any { it > 0f })) {
+                bars = FloatArray(bars.size) { (bars[it] * .82f - .004f).coerceAtLeast(0f) }
+                peaks = FloatArray(peaks.size) { (peaks[it] - .03f).coerceAtLeast(0f) }
+                _outputSpectrum.value = bars
+                _outputSpectrumPeaks.value = peaks
+                delay(16L)
             }
-            val magnitude = (2.0 * sqrt(real * real + imaginary * imaginary) / size)
-                .coerceAtLeast(1e-7)
-            val decibels = 20.0 * log10(magnitude)
-            ((decibels + 72.0) / 72.0).coerceIn(0.0, 1.0).toFloat()
         }
     }
 

@@ -122,6 +122,25 @@ Java_com_example_granularreport_NativeAudioEngine_setFxEnabledNative(
     engine.setFxEnabled((int)fxId, (bool)enabled);
 }
 
+// ── Modüler FX Zinciri (slot tabanlı) ──────────────────────────────────────
+extern "C" JNIEXPORT void JNICALL
+Java_com_example_granularreport_NativeAudioEngine_setFxSlotNative(
+        JNIEnv* env, jclass /* clazz */, jint slot, jint type, jboolean enabled) {
+    engine.setFxSlot((int)slot, (int)type, (bool)enabled);
+}
+
+extern "C" JNIEXPORT void JNICALL
+Java_com_example_granularreport_NativeAudioEngine_setFxSlotParamNative(
+        JNIEnv* env, jclass /* clazz */, jint slot, jint paramIndex, jfloat value) {
+    engine.setFxSlotParam((int)slot, (int)paramIndex, (float)value);
+}
+
+extern "C" JNIEXPORT jint JNICALL
+Java_com_example_granularreport_NativeAudioEngine_getOutputSampleRateNative(
+        JNIEnv* env, jclass /* clazz */) {
+    return (jint)engine.getOutputSampleRate();
+}
+
 // ── Recording (Bounce) ───────────────────────────────────────────────────
 extern "C" JNIEXPORT jboolean JNICALL
 Java_com_example_granularreport_NativeAudioEngine_startRecordingNative(
@@ -154,7 +173,7 @@ Java_com_example_granularreport_NativeAudioEngine_getActiveGrainsNative(
 extern "C" JNIEXPORT jfloatArray JNICALL
 Java_com_example_granularreport_NativeAudioEngine_getOutputAnalysisNative(
         JNIEnv* env, jclass /* clazz */) {
-    constexpr int analysisSize = 512;
+    constexpr int analysisSize = 2048;
     std::array<float, analysisSize> snapshot{};
     const int count = engine.copyOutputAnalysis(snapshot.data(), analysisSize);
     jfloatArray result = env->NewFloatArray(count);

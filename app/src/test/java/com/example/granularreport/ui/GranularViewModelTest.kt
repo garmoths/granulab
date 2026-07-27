@@ -134,29 +134,6 @@ class GranularViewModelTest {
     }
 
     @Test
-    fun `FX controls update state and send clamped values to native DSP`() {
-        val filter = viewModel.fxEffects.value.first { it.type == FxType.FILTER }
-
-        viewModel.setFxParameter(filter.id, "cutoff", 4f)
-
-        assertEquals(1f, viewModel.fxEffects.value.first { it.id == filter.id }.params["cutoff"] ?: -1f)
-        verify { NativeAudioEngine.setParameter(NativeAudioEngine.PARAM_FILTER_CUTOFF, 1f) }
-    }
-
-    @Test
-    fun `FX master bypass updates every rack slot`() {
-        viewModel.setAllFxEnabled(false)
-
-        assertTrue(viewModel.fxEffects.value.none { it.isEnabled })
-        viewModel.fxEffects.value.forEach { effect ->
-            verify { NativeAudioEngine.setFxEnabled(effect.type.ordinal, false) }
-        }
-
-        viewModel.setAllFxEnabled(true)
-        assertTrue(viewModel.fxEffects.value.all { it.isEnabled })
-    }
-
-    @Test
     fun `jitter distribution affects native grain generation`() {
         viewModel.setRandomDistribution(RandomDistribution.UNIFORM)
 
@@ -338,83 +315,96 @@ class GranularViewModelTest {
         verify { NativeAudioEngine.setParameter(NativeAudioEngine.PARAM_PLAYHEADS, 3f) }
     }
 
-    // ─── FX Rack Testleri ──────────────────────────────────────────────────
+    // ─── FX Rack Testleri (slot tabanlı modüler zincir) ────────────────────
 
     @Test
-    fun `fx rack baslar 4 efektle ve hepsi kapali`() {
+    fun `fx rack bos baslar`() {
+        assertTrue("Rack boş başlamalı (FL Studio mantığı)", viewModel.fxEffects.value.isEmpty())
+    }
+
+    @Test
+    fun `efekt ekleme slot 0a atanir ve nativeye gider`() {
+        viewModel.addFxEffect(FxType.REVERB)
         val effects = viewModel.fxEffects.value
-        assertEquals("Rack 4 efektle başlamalı", 4, effects.size)
-        assertTrue("Başlangıçta tüm efektler kapalı olmalı", effects.all { !it.isEnabled })
+        assertEquals(1, effects.size)
+        assertTrue("Yeni eklenen efekt açık başlamalı", effects[0].isEnabled)
+        verify { NativeAudioEngine.setFxSlot(0, FxType.REVERB.ordinal, true) }
+    }
+
+    @Test
+    fun `ayni efekt birden fazla kez eklenebilir`() {
+        viewModel.addFxEffect(FxType.DELAY)
+        viewModel.addFxEffect(FxType.DELAY)
+        val effects = viewModel.fxEffects.value
+        assertEquals(2, effects.size)
+        assertTrue(effects.all { it.type == FxType.DELAY })
+        verify { NativeAudioEngine.setFxSlot(1, FxType.DELAY.ordinal, true) }
+    }
+
+    @Test
+    fun `slot siniri asilinca ekleme reddedilir`() {
+        repeat(FX_MAX_SLOTS + 3) { viewModel.addFxEffect(FxType.CHORUS) }
+        assertEquals(FX_MAX_SLOTS, viewModel.fxEffects.value.size)
     }
 
     @Test
     fun `fx toggle acip kapama nativeyi dogru cagiriyor`() {
-        val filter = viewModel.fxEffects.value.first { it.type == FxType.FILTER }
-        viewModel.toggleFxEffect(filter.id)
-        assertTrue("Filter açık olmalı",
-            viewModel.fxEffects.value.first { it.type == FxType.FILTER }.isEnabled)
-        verify { NativeAudioEngine.setFxEnabled(0, true) }
-        viewModel.toggleFxEffect(filter.id)
-        assertFalse("Filter kapalı olmalı",
-            viewModel.fxEffects.value.first { it.type == FxType.FILTER }.isEnabled)
-        verify { NativeAudioEngine.setFxEnabled(0, false) }
+        viewModel.addFxEffect(FxType.LOWPASS)
+        val effect = viewModel.fxEffects.value.first()
+        viewModel.toggleFxEffect(effect.id)
+        assertFalse("Toggle sonrası kapalı olmalı", viewModel.fxEffects.value.first().isEnabled)
+        verify { NativeAudioEngine.setFxSlot(0, FxType.LOWPASS.ordinal, false) }
+        viewModel.toggleFxEffect(effect.id)
+        assertTrue("İkinci toggle sonrası açık olmalı", viewModel.fxEffects.value.first().isEnabled)
     }
 
     @Test
-    fun `her fx tipi dogru ordinal ile nativeye gidiyor`() {
-        assertEquals(0, FxType.FILTER.ordinal)
-        assertEquals(1, FxType.DELAY.ordinal)
-        assertEquals(2, FxType.REVERB.ordinal)
-        assertEquals(3, FxType.CHORUS.ordinal)
-    }
-
-    @Test
-    fun `delay parametreleri sinirlar icinde nativeye iletiliyor`() {
-        val delay = viewModel.fxEffects.value.first { it.type == FxType.DELAY }
-        viewModel.setFxParameter(delay.id, "time", 0.5f)
-        verify { NativeAudioEngine.setParameter(NativeAudioEngine.PARAM_DELAY_TIME, 0.5f) }
+    fun `parametre spec sinirina kirpilir ve dogru indexe gider`() {
+        viewModel.addFxEffect(FxType.DELAY)
+        val delay = viewModel.fxEffects.value.first()
+        // time param index 0, spec 20..2000 ms
+        viewModel.setFxParameter(delay.id, "time", 500f)
+        verify { NativeAudioEngine.setFxSlotParam(0, 0, 500f) }
+        // feedback param index 1, spec 0..0.95 → 1.5 kırpılmalı
         viewModel.setFxParameter(delay.id, "feedback", 1.5f)
-        verify { NativeAudioEngine.setParameter(NativeAudioEngine.PARAM_DELAY_FEEDBACK, 0.92f) }
+        verify { NativeAudioEngine.setFxSlotParam(0, 1, 0.95f) }
+        assertEquals(0.95f, viewModel.fxEffects.value.first().params["feedback"])
     }
 
     @Test
-    fun `filter cutoff sinirlar icinde native ile eslesiyor`() {
-        val filter = viewModel.fxEffects.value.first { it.type == FxType.FILTER }
-        viewModel.setFxParameter(filter.id, "cutoff", 0.8f)
-        verify { NativeAudioEngine.setParameter(NativeAudioEngine.PARAM_FILTER_CUTOFF, 0.8f) }
-        viewModel.setFxParameter(filter.id, "cutoff", -0.5f)
-        verify { NativeAudioEngine.setParameter(NativeAudioEngine.PARAM_FILTER_CUTOFF, 0.0f) }
+    fun `efekt tasima slot sirasini gunceller`() {
+        viewModel.addFxEffect(FxType.REVERB)
+        viewModel.addFxEffect(FxType.DELAY)
+        val delayId = viewModel.fxEffects.value[1].id
+        viewModel.moveFxEffect(delayId, -1)
+        assertEquals("Delay slot 0'a taşınmalı", FxType.DELAY, viewModel.fxEffects.value[0].type)
+        verify { NativeAudioEngine.setFxSlot(0, FxType.DELAY.ordinal, true) }
+        verify { NativeAudioEngine.setFxSlot(1, FxType.REVERB.ordinal, true) }
     }
 
     @Test
-    fun `chorus rate ve depth nativeye dogru gidiyor`() {
-        val chorus = viewModel.fxEffects.value.first { it.type == FxType.CHORUS }
-        viewModel.setFxParameter(chorus.id, "rate", 2.5f)
-        verify { NativeAudioEngine.setParameter(NativeAudioEngine.PARAM_CHORUS_RATE, 2.5f) }
-        viewModel.setFxParameter(chorus.id, "depth", 0.01f)
-        verify { NativeAudioEngine.setParameter(NativeAudioEngine.PARAM_CHORUS_DEPTH, 0.01f) }
-    }
-
-    @Test
-    fun `fx wet dry mix her efekte gidiyor`() {
-        val reverb = viewModel.fxEffects.value.first { it.type == FxType.REVERB }
-        viewModel.setFxParameter(reverb.id, "mix", 0.7f)
-        verify { NativeAudioEngine.setParameter(NativeAudioEngine.PARAM_REVERB_MIX, 0.7f) }
+    fun `efekt silme slotu bosaltir`() {
+        viewModel.addFxEffect(FxType.PHASER)
+        val id = viewModel.fxEffects.value.first().id
+        viewModel.removeFxEffect(id)
+        assertTrue(viewModel.fxEffects.value.isEmpty())
+        verify { NativeAudioEngine.setFxSlot(0, -1, false) }
     }
 
     @Test
     fun `setAllFxEnabled tum efektleri acip kapiyor`() {
-        viewModel.setAllFxEnabled(true)
-        assertTrue(viewModel.fxEffects.value.all { it.isEnabled })
+        viewModel.addFxEffect(FxType.CHORUS)
+        viewModel.addFxEffect(FxType.REVERB)
         viewModel.setAllFxEnabled(false)
         assertTrue(viewModel.fxEffects.value.all { !it.isEnabled })
+        viewModel.setAllFxEnabled(true)
+        assertTrue(viewModel.fxEffects.value.all { it.isEnabled })
     }
 
     @Test
-    fun `resetFxRack tum efektleri kapali baslatiyor`() {
-        viewModel.setAllFxEnabled(true)
+    fun `resetFxRack racki bosaltiyor`() {
+        viewModel.addFxEffect(FxType.BITCRUSH)
         viewModel.resetFxRack()
-        assertTrue("Reset sonrası tüm efektler kapalı olmalı",
-            viewModel.fxEffects.value.all { !it.isEnabled })
+        assertTrue("Reset sonrası rack boş olmalı", viewModel.fxEffects.value.isEmpty())
     }
 }

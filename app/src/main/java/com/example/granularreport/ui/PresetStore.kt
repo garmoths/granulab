@@ -10,6 +10,22 @@ import java.util.Locale
 class PresetStore(context: Context) {
     private val presetDir = File(context.filesDir, "presets").apply { mkdirs() }
     private val lastPresetFile = File(context.filesDir, "granular_preset.json")
+    // Hazır preset'lerin yalnızca bir kez tohumlanmasını sağlar; kullanıcı sildiğinde geri gelmez.
+    private val factorySeedMarker = File(presetDir, ".factory_seeded")
+
+    /**
+     * Hazır (factory) preset'leri normal kullanıcı preset'i olarak preset klasörüne yazar.
+     * Yalnızca ilk çağrıda çalışır; sonrasında marker sayesinde atlanır, böylece
+     * kullanıcının sildiği hazır preset'ler tekrar oluşturulmaz.
+     */
+    fun seedFactoryPresetsOnce() {
+        if (factorySeedMarker.exists()) return
+        FactoryPresets.ALL.forEach { factory ->
+            val file = File(presetDir, "${sanitizeName(factory.name)}.json")
+            if (!file.exists()) file.writeText(serialize(factory.preset.copy(sourceName = factory.name)))
+        }
+        factorySeedMarker.writeText("1")
+    }
 
     fun save(preset: SynthPreset, name: String? = null): PresetEntry {
         val presetName = sanitizeName(name ?: preset.sourceName.ifBlank { "default" })
@@ -183,14 +199,15 @@ class PresetStore(context: Context) {
                         put(key, paramsObject.optDouble(key).toFloat())
                     }
                 }
+                val rawTypeName = effectObject.optString("type", "")
+                // Eski tip adlarını yeni kataloğa çevir; bilinmeyenleri atla.
+                val type = resolveFxTypeOrNull(rawTypeName) ?: continue
                 add(
                     FxEffect(
-                        type = runCatching {
-                            FxType.valueOf(effectObject.optString("type", FxType.FILTER.name))
-                        }.getOrDefault(FxType.FILTER),
+                        type = type,
                         isEnabled = effectObject.optBoolean("isEnabled", false),
                         summary = effectObject.optString("summary", ""),
-                        params = params
+                        params = migrateFxParams(rawTypeName, type, params)
                     )
                 )
             }

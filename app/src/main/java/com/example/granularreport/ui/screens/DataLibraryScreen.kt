@@ -8,7 +8,6 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.animation.togetherWith
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
-import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -25,8 +24,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.TextRange
@@ -40,9 +37,11 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.granularreport.R
 import com.example.granularreport.ui.GranularViewModel
-import com.example.granularreport.ui.GrainState
 import com.example.granularreport.ui.PresetEntry
 import com.example.granularreport.ui.SampleBankEntry
+import com.example.granularreport.ui.components.ButtonTier
+import com.example.granularreport.ui.components.DesignTokens
+import com.example.granularreport.ui.components.ProButton
 import com.example.granularreport.ui.components.neonPulse
 import com.example.granularreport.ui.components.pressScale
 import com.example.granularreport.ui.theme.*
@@ -55,17 +54,16 @@ private enum class LibraryTab {
 }
 
 @Composable
-fun DataLibraryScreen(viewModel: GranularViewModel, onImportSample: () -> Unit) {
+fun DataLibraryScreen(
+    viewModel: GranularViewModel,
+    onImportSample: () -> Unit,
+    onSharePreset: () -> Unit = {},
+    onImportPreset: () -> Unit = {}
+) {
     val sampleBank by viewModel.sampleBank.collectAsState()
     val presets by viewModel.presetList.collectAsState()
     val voiceLanes by viewModel.voiceLanes.collectAsState()
     val isLoading by viewModel.isLoading.collectAsState()
-    val isPlaying by viewModel.isPlaying.collectAsState()
-    val waveform by viewModel.waveformData.collectAsState()
-    val startPosition by viewModel.startPosition.collectAsState()
-    val playbackPosition by viewModel.playbackPosition.collectAsState()
-    val activeGrains by viewModel.activeGrains.collectAsState()
-    val outputSpectrum by viewModel.outputSpectrum.collectAsState()
     var selectedTab by remember { mutableStateOf(LibraryTab.SAMPLES) }
     var query by remember { mutableStateOf("") }
 
@@ -126,44 +124,7 @@ fun DataLibraryScreen(viewModel: GranularViewModel, onImportSample: () -> Unit) 
                     fontSize = 11.sp
                 )
             }
-            Surface(
-                color = if (isPlaying) NeonCyan.copy(alpha = .12f) else SurfaceDark,
-                border = BorderStroke(1.dp, if (isPlaying) NeonCyan.copy(alpha = .5f) else BorderColor),
-                shape = RoundedCornerShape(20.dp)
-            ) {
-                Row(
-                    Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Box(
-                        Modifier.size(7.dp).background(
-                            if (isPlaying) NeonCyan else TextMuted,
-                            RoundedCornerShape(50)
-                        )
-                    )
-                    Spacer(Modifier.width(5.dp))
-                    Text(
-                        if (isPlaying) stringResource(R.string.lib_live) else stringResource(R.string.lib_stopped),
-                        color = if (isPlaying) NeonCyan else TextMuted,
-                        fontSize = 10.sp,
-                        fontWeight = FontWeight.Medium
-                    )
-                }
-            }
         }
-
-        // ── Waveform + Spektrum Paneli ───────────────────────────────────────
-        WaveformPanel(
-            waveform = waveform,
-            spectrum = outputSpectrum,
-            startPosition = startPosition,
-            playbackPosition = playbackPosition,
-            activeGrains = activeGrains,
-            isPlaying = isPlaying,
-            modifier = Modifier.fillMaxWidth().height(148.dp)
-        )
-
-        Spacer(Modifier.height(8.dp))
 
         // ── Arama Kutusu ────────────────────────────────────────────────────
         OutlinedTextField(
@@ -187,7 +148,7 @@ fun DataLibraryScreen(viewModel: GranularViewModel, onImportSample: () -> Unit) 
 
         Spacer(Modifier.height(8.dp))
 
-        // ── Tab Bar + Import Butonu ──────────────────────────────────────────
+        // ── Tab Bar ──────────────────────────────────────────────────────────
         Row(
             Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.spacedBy(6.dp),
@@ -199,20 +160,6 @@ fun DataLibraryScreen(viewModel: GranularViewModel, onImportSample: () -> Unit) 
                     selected = selectedTab == tab,
                     modifier = Modifier.weight(1f)
                 ) { selectedTab = tab }
-            }
-            Button(
-                onClick = onImportSample,
-                enabled = !isLoading,
-                modifier = Modifier.weight(1.2f).height(42.dp).pressScale(enabled = !isLoading),
-                colors = ButtonDefaults.buttonColors(containerColor = NeonCyan, contentColor = DeepBlack),
-                shape = RoundedCornerShape(8.dp),
-                contentPadding = PaddingValues(horizontal = 8.dp)
-            ) {
-                Text(
-                    if (isLoading) stringResource(R.string.lib_loading) else stringResource(R.string.lib_add_sound),
-                    fontSize = 12.sp,
-                    fontWeight = FontWeight.Bold
-                )
             }
         }
 
@@ -229,6 +176,7 @@ fun DataLibraryScreen(viewModel: GranularViewModel, onImportSample: () -> Unit) 
                 LibraryTab.SAMPLES -> SampleList(
                     samples = filteredSamples,
                     activeSlot = voiceLanes.firstOrNull()?.sampleIndex,
+                    isLoading = isLoading,
                     onSelect = viewModel::selectSampleSlot,
                     onImportSample = onImportSample
                 )
@@ -237,82 +185,10 @@ fun DataLibraryScreen(viewModel: GranularViewModel, onImportSample: () -> Unit) 
                     onLoad = viewModel::loadPresetByName,
                     onDelete = viewModel::deletePreset,
                     onRename = viewModel::renamePreset,
-                    onSave = { showSaveDialog = true }
+                    onSave = { showSaveDialog = true },
+                    onShare = onSharePreset,
+                    onImport = onImportPreset
                 )
-            }
-        }
-    }
-}
-
-// ── Waveform + Spektrum Paneli ─────────────────────────────────────────────
-@Composable
-private fun WaveformPanel(
-    waveform: FloatArray?,
-    spectrum: FloatArray,
-    startPosition: Float,
-    playbackPosition: Float,
-    activeGrains: List<GrainState>,
-    isPlaying: Boolean,
-    modifier: Modifier = Modifier
-) {
-    Surface(
-        modifier = modifier,
-        color = SurfaceDark.copy(alpha = .94f),
-        border = BorderStroke(1.dp, Color.White.copy(alpha = .09f)),
-        shape = RoundedCornerShape(8.dp)
-    ) {
-        Column(Modifier.fillMaxSize().padding(horizontal = 10.dp, vertical = 8.dp)) {
-            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                Text(stringResource(R.string.lib_waveform_title), color = TextMuted, fontSize = 10.sp, fontWeight = FontWeight.Medium)
-                Spacer(Modifier.weight(1f))
-                Text(stringResource(R.string.lib_waveform_legend), color = TextMuted, fontSize = 8.sp)
-            }
-            Canvas(Modifier.fillMaxWidth().height(60.dp).padding(top = 4.dp)) {
-                val centerY = size.height * .5f
-                drawLine(BorderColor.copy(alpha = .7f), Offset(0f, centerY), Offset(size.width, centerY), 1f)
-                val source = waveform
-                if (source != null && source.size > 1) {
-                    val step = size.width / (source.size - 1)
-                    var previous = Offset(0f, centerY - source[0].coerceIn(-1f, 1f) * centerY * .82f)
-                    for (index in 1 until source.size) {
-                        val current = Offset(index * step, centerY - source[index].coerceIn(-1f, 1f) * centerY * .82f)
-                        drawLine(NeonCyan.copy(alpha = .72f), previous, current, 1.35f)
-                        previous = current
-                    }
-                }
-                val markerX = startPosition.coerceIn(0f, 1f) * size.width
-                drawRect(color = DeepBlack.copy(alpha = .68f), topLeft = Offset.Zero, size = androidx.compose.ui.geometry.Size(markerX, size.height))
-                drawLine(NeonCyanBright, Offset(markerX, 0f), Offset(markerX, size.height), 2f)
-                activeGrains.forEach { grain ->
-                    val grainX = grain.currentXFraction.coerceIn(startPosition, 1f) * size.width
-                    drawLine(NeonPink.copy(alpha = .25f + grain.opacity * .55f), Offset(grainX, size.height * .18f), Offset(grainX, size.height * .82f), 1.5f)
-                }
-                if (isPlaying) {
-                    val playX = playbackPosition.coerceIn(startPosition, 1f) * size.width
-                    drawLine(NeonPink, Offset(playX, 0f), Offset(playX, size.height), 1.5f)
-                }
-            }
-            Spacer(Modifier.height(4.dp))
-            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                Text(stringResource(R.string.lib_spectrum_title), color = TextMuted, fontSize = 10.sp, fontWeight = FontWeight.Medium)
-                Spacer(Modifier.weight(1f))
-                Text(stringResource(R.string.lib_spectrum_legend), color = TextMuted, fontSize = 8.sp)
-            }
-            Canvas(Modifier.fillMaxWidth().weight(1f).padding(top = 3.dp)) {
-                if (spectrum.isEmpty()) return@Canvas
-                val gap = 2.dp.toPx()
-                val barWidth = ((size.width - gap * (spectrum.size - 1)) / spectrum.size).coerceAtLeast(1f)
-                spectrum.forEachIndexed { index, magnitude ->
-                    val height = magnitude.coerceIn(0f, 1f) * size.height
-                    val x = index * (barWidth + gap)
-                    drawLine(
-                        color = if (isPlaying) NeonCyan.copy(alpha = .35f + magnitude * .65f) else TextMuted.copy(alpha = .35f),
-                        start = Offset(x + barWidth * .5f, size.height),
-                        end = Offset(x + barWidth * .5f, size.height - height),
-                        strokeWidth = barWidth,
-                        cap = StrokeCap.Square
-                    )
-                }
             }
         }
     }
@@ -329,11 +205,12 @@ private fun LibraryTabButton(
     Surface(
         modifier = modifier
             .height(42.dp)
-            .neonPulse(NeonCyan, enabled = selected, cornerRadius = 8.dp)
+            .neonPulse(NeonCyan, enabled = selected, cornerRadius = DesignTokens.radiusMedium)
             .pressScale(),
-        color = if (selected) NeonCyan.copy(alpha = .14f) else SurfaceMid,
-        border = BorderStroke(1.dp, if (selected) NeonCyan else BorderColor),
-        shape = RoundedCornerShape(8.dp)
+        color = if (selected) NeonCyan.copy(alpha = .14f) else SurfaceMid.copy(alpha = 0.6f),
+        border = BorderStroke(1.dp, if (selected) NeonCyan.copy(alpha = 0.7f) else BorderColor.copy(alpha = 0.4f)),
+        shape = RoundedCornerShape(DesignTokens.radiusMedium),
+        shadowElevation = if (selected) 4.dp else 0.dp
     ) {
         Box(
             Modifier.fillMaxSize().clickable(role = Role.Tab, onClick = onClick),
@@ -343,7 +220,8 @@ private fun LibraryTabButton(
                 label,
                 color = if (selected) NeonCyanBright else TextMuted,
                 fontSize = 12.sp,
-                fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal
+                fontWeight = if (selected) FontWeight.Bold else FontWeight.Normal,
+                fontFamily = FontFamily.Monospace
             )
         }
     }
@@ -431,6 +309,7 @@ private fun PresetNameDialog(
 private fun SampleList(
     samples: List<SampleBankEntry>,
     activeSlot: Int?,
+    isLoading: Boolean,
     onSelect: (Int) -> Unit,
     onImportSample: () -> Unit
 ) {
@@ -449,6 +328,22 @@ private fun SampleList(
         verticalArrangement = Arrangement.spacedBy(6.dp),
         contentPadding = PaddingValues(bottom = 10.dp)
     ) {
+        // Ses ekle butonu
+        item {
+            Button(
+                onClick = onImportSample,
+                enabled = !isLoading,
+                modifier = Modifier.fillMaxWidth().height(48.dp).pressScale(enabled = !isLoading),
+                colors = ButtonDefaults.buttonColors(containerColor = NeonCyan, contentColor = DeepBlack),
+                shape = RoundedCornerShape(8.dp)
+            ) {
+                Text(
+                    if (isLoading) stringResource(R.string.lib_loading) else stringResource(R.string.lib_add_sound),
+                    fontSize = 13.sp,
+                    fontWeight = FontWeight.Bold
+                )
+            }
+        }
         items(samples, key = { it.slot }) { sample ->
             val isActive = sample.slot == activeSlot
             Surface(
@@ -510,7 +405,9 @@ private fun PresetList(
     onLoad: (String) -> Unit,
     onDelete: (String) -> Unit,
     onRename: (String, String) -> Unit,
-    onSave: () -> Unit
+    onSave: () -> Unit,
+    onShare: () -> Unit,
+    onImport: () -> Unit
 ) {
     // Rename dialog state – hangi preset'in adı değiştiriliyor
     var renamingPreset by remember { mutableStateOf<PresetEntry?>(null) }
@@ -543,6 +440,24 @@ private fun PresetList(
                 shape = RoundedCornerShape(8.dp)
             ) {
                 Text(stringResource(R.string.lib_save_current), fontSize = 13.sp, fontWeight = FontWeight.Bold)
+            }
+        }
+
+        // Paylaş / İçe aktar
+        item {
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                ProButton(
+                    label = stringResource(R.string.share_preset),
+                    tier = ButtonTier.SECONDARY,
+                    modifier = Modifier.weight(1f),
+                    onClick = onShare
+                )
+                ProButton(
+                    label = stringResource(R.string.import_preset),
+                    tier = ButtonTier.SECONDARY,
+                    modifier = Modifier.weight(1f),
+                    onClick = onImport
+                )
             }
         }
 
@@ -662,14 +577,11 @@ private fun LibraryEmptyState(
         Spacer(Modifier.height(6.dp))
         Text(detail, color = TextMuted, fontSize = 12.sp, textAlign = TextAlign.Center, lineHeight = 17.sp)
         Spacer(Modifier.height(18.dp))
-        Button(
-            onClick = onAction,
-            modifier = Modifier.pressScale(),
-            colors = ButtonDefaults.buttonColors(containerColor = NeonCyan, contentColor = DeepBlack),
-            shape = RoundedCornerShape(8.dp)
-        ) {
-            Text(action, fontSize = 13.sp, fontWeight = FontWeight.Bold)
-        }
+        ProButton(
+            label = action,
+            tier = ButtonTier.PRIMARY,
+            onClick = onAction
+        )
     }
 }
 

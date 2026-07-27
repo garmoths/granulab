@@ -190,6 +190,16 @@
     <string name="fx_add_effect">+ ADD EFFECT</string>
     <string name="fx_reset">RESET</string>
     <string name="fx_empty">RACK EMPTY // ADD EFFECT TO CONTINUE</string>
+    <string name="fx_slots_used">SLOTS %1$d/%2$d</string>
+    <string name="fx_rack_full">FX rack full: max %1$d slots</string>
+    <string name="fx_spectrum_analyzer">SPECTRUM ANALYZER · 20Hz–20kHz · dB</string>
+    <string name="fx_browser_title">EFFECT BROWSER</string>
+    <string name="fx_browser_subtitle">SELECT MODULE // 36 TYPES</string>
+    <string name="fx_browser_your_effects">YOUR EFFECTS</string>
+    <string name="fx_browser_your_effects_empty">RACK EMPTY // ADDED EFFECTS APPEAR HERE</string>
+    <string name="fx_browser_add_from_device">ADD FROM DEVICE</string>
+    <string name="fx_import_done">%1$d effect(s) imported from file</string>
+    <string name="error_fx_import_failed">Could not read effect file. It may be corrupted or incompatible.</string>
     <string name="fx_state_active">ACTIVE</string>
     <string name="fx_state_bypassed">BYPASSED</string>
     <string name="fx_on">ON</string>
@@ -349,6 +359,8 @@ For questions about this policy, contact: granulab.app@gmail.com</string>
 
     <!-- Settings -->
     <string name="menu_settings">Settings</string>
+    <string name="menu_section_sample">Sample</string>
+    <string name="menu_section_recording">Recording</string>
     <string name="settings_title">SETTINGS</string>
     <string name="settings_language">Language</string>
     <string name="settings_about">About</string>
@@ -396,6 +408,17 @@ For questions about this policy, contact: granulab.app@gmail.com</string>
     <string name="share_preset">SHARE PRESET</string>
     <string name="import_preset">IMPORT PRESET</string>
     <string name="status_preset_imported">Preset \"%1$s\" imported</string>
+
+    <!-- Presets Screen -->
+    <string name="presets_title">PRESETS</string>
+    <string name="presets_factory_section">Factory Presets</string>
+    <string name="presets_user_section">My Presets</string>
+    <string name="fp_desc_ambient_cloud">Wide, slow-breathing pad cloud with soft Gaussian grains</string>
+    <string name="fp_desc_shimmer_halo">Octave-up sparkle layer with dense, airy grains</string>
+    <string name="fp_desc_dark_drift">Octave-down, long reversed grains for dark ambience</string>
+    <string name="fp_desc_micro_glitch">Tiny chaotic grains, heavy randomization and reverse</string>
+    <string name="fp_desc_pulse_gate">Tempo-synced rhythmic gate with tight attack</string>
+    <string name="fp_desc_frozen_texture">Frozen playhead, thick spectral texture wall</string>
 
     <!-- Factory Samples -->
     <string name="factory_loading">Loading factory sounds…</string>

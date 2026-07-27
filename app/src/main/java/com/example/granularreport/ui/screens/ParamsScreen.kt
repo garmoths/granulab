@@ -9,6 +9,7 @@ import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.infiniteRepeatable
@@ -29,12 +30,18 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.sizeIn
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.pager.HorizontalPager
+import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -43,10 +50,12 @@ import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -63,6 +72,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import kotlin.math.exp
 import kotlin.math.ln
+import kotlinx.coroutines.launch
 import com.example.granularreport.R
 import com.example.granularreport.NativeAudioEngine
 import com.example.granularreport.ui.GranularViewModel
@@ -70,10 +80,13 @@ import com.example.granularreport.ui.GrainWindow
 import com.example.granularreport.ui.RandomDistribution
 import com.example.granularreport.ui.VoiceLane
 import com.example.granularreport.ui.VoiceMode
+import com.example.granularreport.ui.components.AudioSlider
+import com.example.granularreport.ui.components.ButtonTier
+import com.example.granularreport.ui.components.DesignTokens
+import com.example.granularreport.ui.components.ProButton
 import com.example.granularreport.ui.components.EnvelopeEditorCanvas
 import com.example.granularreport.ui.components.EnvelopePoint
 import com.example.granularreport.ui.components.EnvelopePresets
-import com.example.granularreport.ui.components.pressScale
 import com.example.granularreport.ui.theme.BorderColor
 import com.example.granularreport.ui.theme.DeepBlack
 import com.example.granularreport.ui.theme.ErrorRed
@@ -88,6 +101,7 @@ import com.example.granularreport.ui.theme.TextMuted
 import com.example.granularreport.ui.theme.TextPrimary
 import com.example.granularreport.ui.theme.TextSecondary
 
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 fun ParamsScreen(viewModel: GranularViewModel, onImportSample: () -> Unit = {}) {
     val grainSize by viewModel.grainSizeMs.collectAsState()
@@ -108,7 +122,6 @@ fun ParamsScreen(viewModel: GranularViewModel, onImportSample: () -> Unit = {}) 
     val playheads by viewModel.playheadsPerVoice.collectAsState()
     val voiceMode by viewModel.voiceMode.collectAsState()
     val lanes by viewModel.voiceLanes.collectAsState()
-    val presets by viewModel.presetList.collectAsState()
     val grainWindow by viewModel.grainWindow.collectAsState()
     val randomDistribution by viewModel.randomDistribution.collectAsState()
     val reverseProbability by viewModel.reverseProbability.collectAsState()
@@ -129,34 +142,35 @@ fun ParamsScreen(viewModel: GranularViewModel, onImportSample: () -> Unit = {}) 
     val midiIsLearnMode by viewModel.midiIsLearnMode.collectAsState()
     val macroValues by viewModel.macroValues.collectAsState()
     val macroBindings by viewModel.macroBindings.collectAsState()
-    val isComparing by viewModel.isComparing.collectAsState()
-    val comparisonPresetName by viewModel.comparisonPresetName.collectAsState()
 
-    LazyColumn(
-        modifier = Modifier.background(DeepBlack.copy(alpha = .72f)).padding(horizontal = 12.dp),
-        verticalArrangement = Arrangement.spacedBy(7.dp)
-    ) {
-        item {
-            Row(
-                Modifier.fillMaxWidth().padding(top = 8.dp, bottom = 2.dp),
-                verticalAlignment = Alignment.Bottom
-            ) {
-                Column(Modifier.weight(1f)) {
-                    Text(
-                        stringResource(R.string.synth_control),
-                        color = NeonCyan,
-                        fontFamily = FontFamily.Monospace,
-                        fontSize = 14.sp,
-                        fontWeight = FontWeight.Bold,
-                        letterSpacing = 1.5.sp
-                    )
-                    Text(stringResource(R.string.precision_param_matrix), color = TextMuted, fontSize = 9.sp, letterSpacing = 1.sp)
-                }
-                Text(stringResource(R.string.dsp_badge), color = TextMuted, fontFamily = FontFamily.Monospace, fontSize = 9.sp)
-            }
-        }
-        item {
-            Section(stringResource(R.string.section_grain), defaultExpanded = true) {
+    val pageTitles = listOf(
+        stringResource(R.string.section_grain),
+        stringResource(R.string.section_tone_space),
+        stringResource(R.string.section_pitch_envelope),
+        stringResource(R.string.section_tempo_sync),
+        stringResource(R.string.section_amp_output),
+        stringResource(R.string.section_lfo),
+        stringResource(R.string.section_voices),
+        stringResource(R.string.section_macros),
+        stringResource(R.string.section_midi)
+    )
+    val pagerState = rememberPagerState(pageCount = { pageTitles.size })
+    val scope = rememberCoroutineScope()
+
+    Column(Modifier.fillMaxSize().background(DeepBlack.copy(alpha = .72f))) {
+        SectionTabRow(
+            titles = pageTitles,
+            selected = pagerState.currentPage,
+            onSelect = { scope.launch { pagerState.animateScrollToPage(it) } }
+        )
+        HorizontalPager(
+            state = pagerState,
+            modifier = Modifier.fillMaxWidth().weight(1f),
+            verticalAlignment = Alignment.Top,
+            beyondBoundsPageCount = 1
+        ) { page ->
+            when (page) {
+            0 -> ParamPage {
                 ParameterSlider(stringResource(R.string.param_grain_size), grainSize, 10f..2000f, { "${it.toInt()} ms" }, viewModel::setGrainSizeMs)
                 ParameterSlider(stringResource(R.string.param_density), density, .5f..80f, { "%.1f Hz".format(it) }, viewModel::setDensity)
                 ParameterSlider(stringResource(R.string.param_max_grains), maxGrains, 1f..128f, { it.toInt().toString() }, viewModel::setMaxGrains, steps = 126)
@@ -198,7 +212,7 @@ fun ParamsScreen(viewModel: GranularViewModel, onImportSample: () -> Unit = {}) 
                                     .background(
                                         if (customWindowPoints == preset) NeonCyan.copy(alpha = 0.15f)
                                         else SurfaceMid.copy(alpha = 0.4f),
-                                        RoundedCornerShape(3.dp)
+                                        RoundedCornerShape(DesignTokens.radiusSmall)
                                     )
                                     .clickable { viewModel.setCustomWindowPoints(preset) }
                                     .padding(horizontal = 6.dp, vertical = 3.dp)
@@ -232,9 +246,7 @@ fun ParamsScreen(viewModel: GranularViewModel, onImportSample: () -> Unit = {}) 
                 ParameterSlider(stringResource(R.string.param_grain_jitter), durationJitter, 0f..0.5f, { "${(it * 100).toInt()}%" }, viewModel::setDurationJitter)
                 ChoiceRow(listOf(stringResource(R.string.mode_scan), stringResource(R.string.mode_freeze)), if (isHeld) 1 else 0) { viewModel.setHeld(it == 1) }
             }
-        }
-        item {
-            Section(stringResource(R.string.section_tone_space)) {
+            1 -> ParamPage {
                 val panCenterLabel = stringResource(R.string.pan_center)
                 ParameterSlider(stringResource(R.string.param_pitch), pitch, -24f..24f, { "%.1f st".format(it) }, viewModel::setPitch)
                 ParameterSlider(stringResource(R.string.param_spray), spray, 0f..10f, { "${(it * 10).toInt()}%" }, viewModel::setSpray)
@@ -242,16 +254,12 @@ fun ParamsScreen(viewModel: GranularViewModel, onImportSample: () -> Unit = {}) 
                 ParameterSlider(stringResource(R.string.param_pan), pan, -1f..1f, { v -> if (v < -.03f) "L ${(v * -100).toInt()}" else if (v > .03f) "R ${(v * 100).toInt()}" else panCenterLabel }, viewModel::setPan)
                 ParameterSlider(stringResource(R.string.param_waveguide), resonance, 0f..1f, { "${(it * 100).toInt()}%" }, viewModel::setWaveguideResonance)
             }
-        }
-        item {
-            Section(stringResource(R.string.section_pitch_envelope)) {
+            2 -> ParamPage {
                 Text(stringResource(R.string.pitch_env_desc), color = TextMuted, fontFamily = FontFamily.Monospace, fontSize = 8.sp)
                 ParameterSlider(stringResource(R.string.param_env_amount), pitchEnvAmount, 0f..24f, { "%.1f st".format(it) }, viewModel::setPitchEnvAmount)
                 ParameterSlider(stringResource(R.string.param_env_decay), pitchEnvDecayMs, 1f..500f, { "${it.toInt()} ms" }, viewModel::setPitchEnvDecayMs)
             }
-        }
-        item {
-            Section(stringResource(R.string.section_tempo_sync)) {
+            3 -> ParamPage {
                 ChoiceRow(listOf(stringResource(R.string.mode_free), stringResource(R.string.mode_sync)), if (tempoSyncEnabled) 1 else 0) {
                     viewModel.setTempoSyncEnabled(it == 1)
                 }
@@ -271,18 +279,14 @@ fun ParamsScreen(viewModel: GranularViewModel, onImportSample: () -> Unit = {}) 
                     ParameterSlider(stringResource(R.string.param_tempo_swing), tempoSwing, 0f..1f, { "${(it * 100).toInt()}%" }, viewModel::setTempoSwing)
                 }
             }
-        }
-        item {
-            Section(stringResource(R.string.section_amp_output)) {
+            4 -> ParamPage {
                 Text(stringResource(R.string.amp_env_desc), color = TextMuted, fontFamily = FontFamily.Monospace, fontSize = 8.sp)
                 EnvelopeSlider(stringResource(R.string.param_attack), attack, viewModel::setAttack)
                 EnvelopeSlider(stringResource(R.string.param_release), release, viewModel::setRelease)
                 ParameterSlider(stringResource(R.string.param_volume), volume, 0f..1f, { "${(it * 100).toInt()}%" }, viewModel::setVolume)
                 ParameterSlider(stringResource(R.string.param_playheads), playheads, 1f..4f, { "${it.toInt()}x" }, viewModel::setPlayheadsPerVoice, steps = 2)
             }
-        }
-        item {
-            Section(stringResource(R.string.section_lfo)) {
+            5 -> ParamPage {
                 ParameterSlider(stringResource(R.string.param_depth), lfoDepth, 0f..1f, { "${(it * 100).toInt()}%" }, viewModel::setLfoDepth)
                 ParameterSlider(stringResource(R.string.param_speed), lfoSpeed, .01f..10f, { "%.2f Hz".format(it) }, viewModel::setLfoSpeed)
                 ChoiceRow(
@@ -291,17 +295,13 @@ fun ParamsScreen(viewModel: GranularViewModel, onImportSample: () -> Unit = {}) 
                     onSelected = { viewModel.setLfoTarget(it.toFloat()) }
                 )
             }
-        }
-        item {
-            Section(stringResource(R.string.section_voices)) {
+            6 -> ParamPage {
                 ChoiceRow(VoiceMode.values().map { it.label }, VoiceMode.values().indexOf(voiceMode)) {
                     viewModel.setVoiceMode(VoiceMode.values()[it])
                 }
                 lanes.forEach { lane -> VoiceRow(lane, viewModel) }
             }
-        }
-        item {
-            Section(stringResource(R.string.section_macros)) {
+            7 -> ParamPage {
                 Text(stringResource(R.string.macros_desc), color = TextMuted, fontFamily = FontFamily.Monospace, fontSize = 8.sp)
                 val paramOptions = listOf(
                     stringResource(R.string.macro_grain_size) to Triple(NativeAudioEngine.PARAM_GRAIN_SIZE, 10f, 2000f),
@@ -335,7 +335,7 @@ fun ParamsScreen(viewModel: GranularViewModel, onImportSample: () -> Unit = {}) 
                                 macroBindings[m].forEach { binding ->
                                     Surface(
                                         color = NeonCyan.copy(alpha = 0.1f),
-                                        shape = RoundedCornerShape(3.dp),
+                                        shape = RoundedCornerShape(DesignTokens.radiusSmall),
                                         border = BorderStroke(1.dp, BorderColor)
                                     ) {
                                         Row(
@@ -374,9 +374,7 @@ fun ParamsScreen(viewModel: GranularViewModel, onImportSample: () -> Unit = {}) 
                     }
                 }
             }
-        }
-        item {
-            Section(stringResource(R.string.section_midi)) {
+            8 -> ParamPage {
                 Text(stringResource(R.string.midi_desc), color = TextMuted, fontFamily = FontFamily.Monospace, fontSize = 8.sp)
                 // Device selector
                 if (midiDevices.isNotEmpty()) {
@@ -422,7 +420,7 @@ fun ParamsScreen(viewModel: GranularViewModel, onImportSample: () -> Unit = {}) 
                     )
                     Surface(
                         color = NeonPink.copy(alpha = pulseAlpha),
-                        shape = RoundedCornerShape(4.dp),
+                        shape = RoundedCornerShape(DesignTokens.radiusSmall),
                         border = BorderStroke(1.dp, NeonPink)
                     ) {
                         Row(
@@ -505,56 +503,13 @@ fun ParamsScreen(viewModel: GranularViewModel, onImportSample: () -> Unit = {}) 
                 }
                 }
             }
-        }
-        // A/B Comparison Banner
-        if (isComparing) {
-            item {
-                Surface(
-                    color = NeonPink.copy(alpha = 0.12f),
-                    shape = RoundedCornerShape(6.dp),
-                    border = BorderStroke(1.dp, NeonPink)
-                ) {
-                    Column(Modifier.fillMaxWidth().padding(10.dp)) {
-                        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                            Column(Modifier.weight(1f)) {
-                                Text(stringResource(R.string.ab_comparison), color = NeonPink, fontFamily = FontFamily.Monospace, fontSize = 10.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.sp)
-                                Text(stringResource(R.string.ab_label, comparisonPresetName), color = TextSecondary, fontFamily = FontFamily.Monospace, fontSize = 9.sp)
-                            }
-                            SmallAction(stringResource(R.string.btn_toggle)) { viewModel.toggleAB() }
-                            Spacer(Modifier.width(6.dp))
-                            SmallAction(stringResource(R.string.btn_close), accentError = true) { viewModel.stopComparison() }
-                        }
-                    }
-                }
             }
         }
-        item {
-            Section(stringResource(R.string.section_presets)) {
-                SmallAction(stringResource(R.string.import_sample), Modifier.fillMaxWidth(), onClick = onImportSample)
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    SmallAction(stringResource(R.string.btn_save), Modifier.weight(1f)) { viewModel.saveCurrentPreset() }
-                    SmallAction(stringResource(R.string.btn_recall), Modifier.weight(1f)) { viewModel.recallSavedPreset() }
-                    SmallAction(stringResource(R.string.btn_init), Modifier.weight(1f)) { viewModel.resetToDefault() }
-                }
-            }
-        }
-        items(presets, key = { it.name }) { preset ->
-            Surface(color = SurfaceDark, shape = RoundedCornerShape(8.dp), border = BorderStroke(1.dp, BorderColor)) {
-                Row(Modifier.fillMaxWidth().padding(10.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Column(Modifier.weight(1f)) {
-                        Text(preset.name, color = TextPrimary, fontSize = 13.sp)
-                        Text(preset.fileName, color = TextMuted, fontSize = 11.sp)
-                    }
-                    SmallAction(if (isComparing) stringResource(R.string.btn_a) else stringResource(R.string.btn_comp)) {
-                        if (isComparing) viewModel.stopComparison()
-                        else viewModel.startComparison(preset.name)
-                    }
-                    SmallAction(stringResource(R.string.btn_load)) { viewModel.loadPresetByName(preset.name) }
-                    SmallAction(stringResource(R.string.btn_del), accentError = true) { viewModel.deletePreset(preset.name) }
-                }
-            }
-        }
-        item { androidx.compose.foundation.layout.Spacer(Modifier.padding(8.dp)) }
+        PagerDots(
+            count = pageTitles.size,
+            current = pagerState.currentPage,
+            onSelect = { scope.launch { pagerState.animateScrollToPage(it) } }
+        )
     }
 }
 
@@ -601,114 +556,129 @@ private fun ParameterSlider(
     onChange: (Float) -> Unit,
     steps: Int = 0
 ) {
-    val haptic = LocalHapticFeedback.current
-    // Detect if zero is within range (for center detent haptic)
-    val hasZeroCrossing = range.start < 0f && range.endInclusive > 0f
-    var lastValue by remember { mutableStateOf(value) }
+    AudioSlider(
+        label = label,
+        value = value,
+        range = range,
+        formatter = formatter,
+        onChange = onChange,
+        steps = steps
+    )
+}
 
-    Column {
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-            Text(label.uppercase(), color = TextSecondary, fontFamily = FontFamily.Monospace, fontSize = 10.sp, fontWeight = FontWeight.Medium, letterSpacing = .7.sp)
-            Text(formatter(value), color = NeonCyan, fontFamily = FontFamily.Monospace, fontSize = 11.sp, fontWeight = FontWeight.Bold)
-        }
-        Slider(
-            value = value.coerceIn(range),
-            onValueChange = { newValue ->
-                // Haptic at zero crossing (pitch=0, pan center)
-                if (hasZeroCrossing) {
-                    val crossedZero = (lastValue < 0f && newValue >= 0f) || (lastValue > 0f && newValue <= 0f)
-                    if (crossedZero) {
-                        haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                    }
-                }
-                lastValue = newValue
-                onChange(newValue)
-            },
-            valueRange = range,
-            steps = steps,
-            colors = SliderDefaults.colors(
-                thumbColor = NeonPink,
-                activeTrackColor = NeonCyan,
-                inactiveTrackColor = SurfaceLight
-            )
-        )
+// Full-page container for each pager section: vertically scrollable, edge-to-edge
+@Composable
+private fun ParamPage(content: @Composable ColumnScope.() -> Unit) {
+    Column(
+        Modifier
+            .fillMaxSize()
+            .verticalScroll(rememberScrollState())
+            .padding(horizontal = 12.dp, vertical = 10.dp),
+        verticalArrangement = Arrangement.spacedBy(DesignTokens.spacingSm)
+    ) {
+        content()
+        Spacer(Modifier.height(8.dp))
     }
 }
 
+// Horizontally scrollable section name tabs, synced with the pager
 @Composable
-private fun Section(title: String, defaultExpanded: Boolean = false, content: @Composable ColumnScope.() -> Unit) {
-    var expanded by rememberSaveable(title) { mutableStateOf(defaultExpanded) }
-    val indicatorColor by animateColorAsState(
-        targetValue = if (expanded) NeonCyan else BorderColor,
-        animationSpec = tween(250),
-        label = "sectionIndicator"
-    )
-    val titleColor by animateColorAsState(
-        targetValue = if (expanded) NeonCyanBright else TextPrimary,
-        animationSpec = tween(250),
-        label = "sectionTitle"
-    )
-    Column(
-        Modifier
-            .fillMaxWidth()
-            .padding(top = 4.dp)
-            .background(SurfaceDark.copy(alpha = .9f), RoundedCornerShape(4.dp))
-            .animateContentSize(tween(280, easing = FastOutSlowInEasing)),
-        verticalArrangement = Arrangement.spacedBy(4.dp)
+private fun SectionTabRow(titles: List<String>, selected: Int, onSelect: (Int) -> Unit) {
+    val listState = rememberLazyListState()
+    LaunchedEffect(selected) {
+        listState.animateScrollToItem(selected.coerceAtLeast(0))
+    }
+    LazyRow(
+        state = listState,
+        modifier = Modifier.fillMaxWidth().padding(top = 8.dp, bottom = 4.dp),
+        contentPadding = PaddingValues(horizontal = 12.dp),
+        horizontalArrangement = Arrangement.spacedBy(6.dp)
     ) {
-        Row(
-            Modifier
-                .fillMaxWidth()
-                .clickable(role = Role.Button) { expanded = !expanded }
-                .padding(horizontal = 13.dp, vertical = 13.dp),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            Box(Modifier.width(3.dp).height(18.dp).background(indicatorColor))
-            Spacer(Modifier.width(9.dp))
-            Column(Modifier.weight(1f)) {
-                Text(title, color = titleColor, fontFamily = FontFamily.Monospace, fontSize = 12.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.2.sp)
-                Text(if (expanded) stringResource(R.string.controls_open) else stringResource(R.string.controls_hidden), color = TextMuted, fontFamily = FontFamily.Monospace, fontSize = 8.sp)
+        items(titles.size) { index ->
+            val isSelected = index == selected
+            val bgColor by animateColorAsState(
+                targetValue = if (isSelected) NeonCyan.copy(alpha = .15f) else SurfaceMid.copy(alpha = 0.5f),
+                animationSpec = tween(200),
+                label = "tabBg"
+            )
+            val borderColor by animateColorAsState(
+                targetValue = if (isSelected) NeonCyan.copy(alpha = 0.7f) else BorderColor.copy(alpha = 0.4f),
+                animationSpec = tween(200),
+                label = "tabBorder"
+            )
+            val textColor by animateColorAsState(
+                targetValue = if (isSelected) NeonCyanBright else TextSecondary,
+                animationSpec = tween(200),
+                label = "tabText"
+            )
+            Surface(
+                color = bgColor,
+                shape = RoundedCornerShape(DesignTokens.radiusSmall),
+                border = BorderStroke(1.dp, borderColor),
+                shadowElevation = if (isSelected) 3.dp else 0.dp
+            ) {
+                Text(
+                    titles[index],
+                    color = textColor,
+                    fontFamily = FontFamily.Monospace,
+                    fontSize = 10.sp,
+                    fontWeight = if (isSelected) FontWeight.Bold else FontWeight.SemiBold,
+                    letterSpacing = 1.sp,
+                    maxLines = 1,
+                    modifier = Modifier
+                        .clickable(role = Role.Tab) { onSelect(index) }
+                        .padding(horizontal = 12.dp, vertical = 9.dp)
+                )
             }
-            val chevronRotation by animateFloatAsState(
-                targetValue = if (expanded) 180f else 0f,
-                animationSpec = spring(
-                    dampingRatio = Spring.DampingRatioMediumBouncy,
-                    stiffness = Spring.StiffnessMediumLow
-                ),
-                label = "sectionChevron"
-            )
-            Text(
-                "▾",
-                color = NeonCyan,
-                fontSize = 16.sp,
-                fontWeight = FontWeight.Bold,
-                modifier = Modifier.graphicsLayer { rotationZ = chevronRotation }
-            )
         }
-        AnimatedVisibility(
-            visible = expanded,
-            enter = fadeIn(tween(250)) + slideInVertically(tween(250, easing = FastOutSlowInEasing)) { -it / 8 },
-            exit = fadeOut(tween(180)) + slideOutVertically(tween(180, easing = FastOutSlowInEasing)) { -it / 8 }
-        ) {
-            Column(Modifier.padding(start = 14.dp, end = 14.dp, bottom = 14.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                content()
-            }
+    }
+}
+
+// Bottom dot page indicator, dots are tappable
+@Composable
+private fun PagerDots(count: Int, current: Int, onSelect: (Int) -> Unit) {
+    Row(
+        Modifier.fillMaxWidth().padding(vertical = 6.dp),
+        horizontalArrangement = Arrangement.Center,
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        repeat(count) { index ->
+            val isSelected = index == current
+            val dotWidth by animateDpAsState(
+                targetValue = if (isSelected) 18.dp else 6.dp,
+                animationSpec = tween(220, easing = FastOutSlowInEasing),
+                label = "dotWidth"
+            )
+            val dotColor by animateColorAsState(
+                targetValue = if (isSelected) NeonCyan else BorderColor,
+                animationSpec = tween(220),
+                label = "dotColor"
+            )
+            Box(
+                Modifier
+                    .padding(horizontal = 3.dp)
+                    .clickable(role = Role.Tab) { onSelect(index) }
+                    .padding(vertical = 4.dp)
+                    .width(dotWidth)
+                    .height(6.dp)
+                    .background(dotColor, RoundedCornerShape(3.dp))
+            )
         }
     }
 }
 
 @Composable
 private fun ChoiceRow(options: List<String>, selected: Int, fontSize: Int = 10, onSelected: (Int) -> Unit) {
-    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(DesignTokens.spacingSm)) {
         options.forEachIndexed { index, label ->
             val isSelected = index == selected
             val bgColor by animateColorAsState(
-                targetValue = if (isSelected) NeonCyan.copy(alpha = .13f) else SurfaceMid,
+                targetValue = if (isSelected) NeonCyan.copy(alpha = .13f) else SurfaceMid.copy(alpha = 0.6f),
                 animationSpec = tween(200),
                 label = "choiceBg"
             )
             val borderColor by animateColorAsState(
-                targetValue = if (isSelected) NeonCyan else BorderColor,
+                targetValue = if (isSelected) NeonCyan.copy(alpha = 0.7f) else BorderColor.copy(alpha = 0.4f),
                 animationSpec = tween(200),
                 label = "choiceBorder"
             )
@@ -720,20 +690,32 @@ private fun ChoiceRow(options: List<String>, selected: Int, fontSize: Int = 10, 
             Surface(
                 modifier = Modifier.weight(1f).sizeIn(minHeight = 48.dp),
                 color = bgColor,
-                shape = RoundedCornerShape(3.dp),
-                border = BorderStroke(1.dp, borderColor)
+                shape = RoundedCornerShape(DesignTokens.radiusSmall),
+                border = BorderStroke(1.dp, borderColor),
+                shadowElevation = if (isSelected) 3.dp else 0.dp
             ) {
                 Row(
-                    Modifier.fillMaxWidth().clickable(role = Role.RadioButton) { onSelected(index) }.padding(horizontal = 4.dp, vertical = 12.dp),
+                    Modifier
+                        .fillMaxWidth()
+                        .clickable(role = Role.RadioButton) { onSelected(index) }
+                        .padding(horizontal = 6.dp, vertical = 12.dp),
                     horizontalArrangement = Arrangement.Center,
                     verticalAlignment = Alignment.CenterVertically
                 ) {
+                    if (isSelected) {
+                        Box(
+                            Modifier
+                                .size(6.dp)
+                                .background(NeonCyan, RoundedCornerShape(3.dp))
+                        )
+                        Spacer(Modifier.width(4.dp))
+                    }
                     Text(
                         label,
                         color = textColor,
                         fontFamily = FontFamily.Monospace,
                         fontSize = fontSize.sp,
-                        fontWeight = FontWeight.SemiBold,
+                        fontWeight = if (isSelected) FontWeight.Bold else FontWeight.SemiBold,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis
                     )
@@ -752,7 +734,7 @@ private fun VoiceRow(lane: VoiceLane, viewModel: GranularViewModel) {
         Modifier
             .fillMaxWidth()
             .padding(top = 8.dp)
-            .background(SurfaceMid, RoundedCornerShape(3.dp))
+            .background(SurfaceMid.copy(alpha = 0.7f), RoundedCornerShape(DesignTokens.radiusMedium))
             .animateContentSize(tween(260, easing = FastOutSlowInEasing))
     ) {
         Row(
@@ -817,11 +799,10 @@ private fun VoiceRow(lane: VoiceLane, viewModel: GranularViewModel) {
 
 @Composable
 private fun SmallAction(label: String, modifier: Modifier = Modifier, accentError: Boolean = false, onClick: () -> Unit) {
-    Button(
-        onClick = onClick,
-        modifier = modifier.sizeIn(minHeight = 48.dp).pressScale(),
-        colors = ButtonDefaults.buttonColors(containerColor = SurfaceMid, contentColor = if (accentError) ErrorRed else NeonCyan),
-        shape = RoundedCornerShape(3.dp),
-        contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 10.dp)
-    ) { Text(label, fontSize = 11.sp, fontWeight = FontWeight.Bold, maxLines = 1) }
+    ProButton(
+        label = label,
+        modifier = modifier,
+        tier = if (accentError) ButtonTier.DANGER else ButtonTier.SECONDARY,
+        onClick = onClick
+    )
 }

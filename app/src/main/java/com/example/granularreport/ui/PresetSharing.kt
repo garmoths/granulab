@@ -17,7 +17,10 @@ import java.io.File
 object PresetSharing {
 
     private const val FILE_EXTENSION = "granulab"
-    private const val MIME_TYPE = "application/json"
+
+    // Bilinmeyen uzantılar için octet-stream kullanılır; json gönderilirse
+    // alıcı uygulamalar uzantı-MIME uyuşmazlığı nedeniyle dosyayı .bin'e çevirir.
+    private const val MIME_TYPE = "application/octet-stream"
 
     /**
      * Export a preset as a shareable .granulab file.
@@ -52,12 +55,57 @@ object PresetSharing {
             val text = context.contentResolver.openInputStream(uri)?.bufferedReader()?.readText()
                 ?: return null
             val json = JSONObject(text)
+            // Rastgele bir json/bin dosyasını preset sanmamak için format imzası zorunlu
+            if (json.optString("format") != "granulab_preset_v1") return null
             val name = json.optString("name", "Imported Preset")
             val preset = jsonToPreset(json)
             Pair(name, preset)
         } catch (e: Exception) {
             null
         }
+    }
+
+    /**
+     * Import FX effects from a device file URI.
+     * Accepts both a dedicated effect file ("granulab_fx_v1") and a full
+     * preset file ("granulab_preset_v1", its FX chain is extracted).
+     * Returns the parsed effects or null if the file is not compatible.
+     */
+    fun importFxEffects(context: Context, uri: Uri): List<FxEffect>? {
+        return try {
+            val text = context.contentResolver.openInputStream(uri)?.bufferedReader()?.readText()
+                ?: return null
+            val json = JSONObject(text)
+            when (json.optString("format")) {
+                // Tek efekt kökte ya da "effects" dizisinde olabilir
+                "granulab_fx_v1" -> parseFxArray(json.optJSONArray("effects") ?: JSONArray().put(json))
+                "granulab_preset_v1" -> json.optJSONArray("fxEffects")?.let { parseFxArray(it) } ?: emptyList()
+                else -> null
+            }
+        } catch (e: Exception) {
+            null
+        }
+    }
+
+    /** JSON dizisinden efekt listesi üretir; bilinmeyen tipleri atlar. */
+    private fun parseFxArray(arr: JSONArray): List<FxEffect> {
+        val fxEffects = mutableListOf<FxEffect>()
+        for (i in 0 until arr.length()) {
+            val fxObj = arr.optJSONObject(i) ?: continue
+            val rawTypeName = fxObj.optString("type", "")
+            val type = resolveFxTypeOrNull(rawTypeName) ?: continue
+            val params = mutableMapOf<String, Float>()
+            fxObj.optJSONObject("params")?.let { p ->
+                p.keys().forEach { key -> params[key] = p.getDouble(key).toFloat() }
+            }
+            fxEffects.add(FxEffect(
+                type = type,
+                isEnabled = fxObj.optBoolean("isEnabled", true),
+                summary = type.description,
+                params = migrateFxParams(rawTypeName, type, params)
+            ))
+        }
+        return fxEffects
     }
 
     private fun presetToJson(preset: SynthPreset, name: String): JSONObject {
@@ -125,16 +173,17 @@ object PresetSharing {
         json.optJSONArray("fxEffects")?.let { arr ->
             for (i in 0 until arr.length()) {
                 val fxObj = arr.getJSONObject(i)
-                val type = runCatching { FxType.valueOf(fxObj.getString("type")) }.getOrDefault(FxType.FILTER)
+                val rawTypeName = fxObj.optString("type", "")
+                // Eski tip adlarını yeni kataloğa çevir; bilinmeyenleri atla.
+                val type = resolveFxTypeOrNull(rawTypeName) ?: continue
                 val params = mutableMapOf<String, Float>()
                 fxObj.optJSONObject("params")?.let { p ->
                     p.keys().forEach { key -> params[key] = p.getDouble(key).toFloat() }
                 }
                 fxEffects.add(FxEffect(
-                    id = "${type.name.lowercase()}_0",
                     type = type,
                     isEnabled = fxObj.optBoolean("isEnabled", false),
-                    params = params
+                    params = migrateFxParams(rawTypeName, type, params)
                 ))
             }
         }

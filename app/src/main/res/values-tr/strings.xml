@@ -190,6 +190,16 @@
     <string name="fx_add_effect">+ EFEKT EKLE</string>
     <string name="fx_reset">SIFIRLA</string>
     <string name="fx_empty">Raf boş · Devam etmek için efekt ekleyin</string>
+    <string name="fx_slots_used">SLOT %1$d/%2$d</string>
+    <string name="fx_rack_full">Efekt rafı dolu: en fazla %1$d slot</string>
+    <string name="fx_spectrum_analyzer">SPEKTRUM ANALİZÖRÜ · 20Hz–20kHz · dB</string>
+    <string name="fx_browser_title">EFEKT TARAYICI</string>
+    <string name="fx_browser_subtitle">MODÜL SEÇ // 36 TİP</string>
+    <string name="fx_browser_your_effects">EFEKTLERİN</string>
+    <string name="fx_browser_your_effects_empty">RAF BOŞ // EKLEDİĞİN EFEKTLER BURADA LİSTELENİR</string>
+    <string name="fx_browser_add_from_device">CİHAZDAN EKLE</string>
+    <string name="fx_import_done">Dosyadan %1$d efekt eklendi</string>
+    <string name="error_fx_import_failed">Efekt dosyası okunamadı. Dosya bozuk veya uyumsuz olabilir.</string>
     <string name="fx_state_active">AKTİF</string>
     <string name="fx_state_bypassed">Kapalı</string>
     <string name="fx_on">AÇIK</string>
@@ -349,6 +359,8 @@ Bu politikayla ilgili sorularınız için: granulab.app@gmail.com</string>
 
     <!-- Settings -->
     <string name="menu_settings">Ayarlar</string>
+    <string name="menu_section_sample">Örnek</string>
+    <string name="menu_section_recording">Kayıt</string>
     <string name="settings_title">AYARLAR</string>
     <string name="settings_language">Dil</string>
     <string name="settings_about">Hakkında</string>
@@ -396,6 +408,17 @@ Bu politikayla ilgili sorularınız için: granulab.app@gmail.com</string>
     <string name="share_preset">PRESET PAYLAŞ</string>
     <string name="import_preset">PRESET İÇE AKTAR</string>
     <string name="status_preset_imported">Preset \"%1$s\" içe aktarıldı</string>
+
+    <!-- Presets Screen -->
+    <string name="presets_title">PRESETLER</string>
+    <string name="presets_factory_section">Hazır Presetler</string>
+    <string name="presets_user_section">Presetlerim</string>
+    <string name="fp_desc_ambient_cloud">Yumuşak Gaussian tanelerle geniş, ağır nefes alan pad bulutu</string>
+    <string name="fp_desc_shimmer_halo">Yoğun ve havadar tanelerle bir oktav yukarı parıltı katmanı</string>
+    <string name="fp_desc_dark_drift">Bir oktav aşağı, uzun ters tanelerle karanlık ambiyans</string>
+    <string name="fp_desc_micro_glitch">Minik kaotik taneler, yoğun rastgelelik ve ters çalma</string>
+    <string name="fp_desc_pulse_gate">Tempoya kilitli ritmik gate, sıkı atak</string>
+    <string name="fp_desc_frozen_texture">Donmuş pozisyon, kalın spektral doku duvarı</string>
 
     <!-- Factory Samples -->
     <string name="factory_loading">Fabrika sesleri yükleniyor…</string>

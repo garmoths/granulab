@@ -114,7 +114,11 @@ void AudioEngine::setWaveguideResonance(float res)  { mWaveguideResonance = res;
 void AudioEngine::setPlayheadsPerVoice(int count)   { mPlayheadsPerVoice  = count; }
 void AudioEngine::setLfoTarget(int target)          { mLfoTarget          = target; }
 void AudioEngine::setGranularEnabled(bool enabled)  { mGranularEnabled    = enabled; }
-void AudioEngine::setFilterCutoff(float value)      { mFilterCutoff = fmaxf(0.0f, fminf(1.0f, value)); }
+void AudioEngine::setFilterCutoff(float value)      {
+    mFilterCutoff = fmaxf(0.0f, fminf(1.0f, value));
+    // MIDI/makro köprüsü: zincirdeki ilk LOWPASS efektine yönlendir
+    mFxChain.legacyFilterCutoff(value);
+}
 void AudioEngine::setDelayTime(float seconds)       { mDelayTimeSec = fmaxf(0.05f, fminf(1.5f, seconds)); }
 void AudioEngine::setDelayFeedback(float value)     { mDelayFeedback = fmaxf(0.0f, fminf(0.92f, value)); }
 void AudioEngine::setReverbDecay(float value)       { mReverbDecay = fmaxf(0.0f, fminf(0.95f, value)); }
@@ -207,8 +211,8 @@ void AudioEngine::setFxMix(int fxId, float value) {
     const float safe = fmaxf(0.0f, fminf(1.0f, value));
     switch (fxId) {
         case 0: mFilterWet = safe; break;
-        case 1: mDelayWet = safe; break;
-        case 2: mReverbWet = safe; break;
+        case 1: mDelayWet = safe;  mFxChain.legacyDelayMix(safe);  break;
+        case 2: mReverbWet = safe; mFxChain.legacyReverbMix(safe); break;
         case 3: mChorusWet = safe; break;
         default: break;
     }
@@ -493,6 +497,9 @@ bool AudioEngine::start() {
         }
         mDelayWritePtr = 0;  // Pointer'ı sıfırla
     }
+
+    // Modüler FX zinciri buffer'larını gerçek sample rate ile tahsis et
+    mFxChain.prepare(mStream->getSampleRate());
     return true;
 }
 
@@ -1425,7 +1432,8 @@ oboe::DataCallbackResult AudioEngine::onAudioReady(
     }
 
     if (mIsPlaying) {
-        processFxStereo(out, numFrames, sampleRate);
+        // Eski sabit FX yolu yerine slot tabanlı modüler zincir çalışır
+        mFxChain.process(out, numFrames, sampleRate);
     }
     processMasterSafety(out, numFrames);
     publishVisualGrains();

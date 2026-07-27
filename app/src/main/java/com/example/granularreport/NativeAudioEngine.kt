@@ -126,6 +126,38 @@ object NativeAudioEngine {
         } catch (e: UnsatisfiedLinkError) {}
     }
 
+    // ── Modüler FX Zinciri (slot tabanlı, FL Studio tarzı) ────────────────
+    /**
+     * Bir FX slotuna efekt atar. type = FxType.ordinal, -1 = slot boş.
+     */
+    @JvmStatic
+    external fun setFxSlotNative(slot: Int, type: Int, enabled: Boolean)
+
+    fun setFxSlot(slot: Int, type: Int, enabled: Boolean) {
+        try {
+            setFxSlotNative(slot, type, enabled)
+        } catch (e: UnsatisfiedLinkError) {}
+    }
+
+    /**
+     * Slot parametresini günceller; paramIndex = FxType.params listesindeki sıra.
+     */
+    @JvmStatic
+    external fun setFxSlotParamNative(slot: Int, paramIndex: Int, value: Float)
+
+    fun setFxSlotParam(slot: Int, paramIndex: Int, value: Float) {
+        try {
+            setFxSlotParamNative(slot, paramIndex, value)
+        } catch (e: UnsatisfiedLinkError) {}
+    }
+
+    @JvmStatic
+    external fun getOutputSampleRateNative(): Int
+
+    fun getOutputSampleRate(): Int = try {
+        getOutputSampleRateNative()
+    } catch (e: UnsatisfiedLinkError) { 48000 }
+
     // ── Ses Kaydetme (Bounce) ─────────────────────────────────────────────
     @JvmStatic
     external fun startRecordingNative(filePath: String): Boolean
