@@ -10,7 +10,6 @@ import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
-import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -23,9 +22,7 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
@@ -39,7 +36,6 @@ import com.example.granularreport.ui.FxCategory
 import com.example.granularreport.ui.FxEffect
 import com.example.granularreport.ui.FxType
 import com.example.granularreport.ui.GranularViewModel
-import com.example.granularreport.ui.SpectrumAnalyzer
 import com.example.granularreport.ui.formatFxParam
 import com.example.granularreport.ui.components.AudioSlider
 import com.example.granularreport.ui.components.ButtonTier
@@ -50,11 +46,10 @@ import com.example.granularreport.ui.components.ProButton
 import com.example.granularreport.ui.components.neonPulse
 import com.example.granularreport.ui.components.pressScale
 import com.example.granularreport.ui.theme.*
-import kotlin.math.ln
 
 // ── FX Rack: FL Studio tarzı modüler efekt zinciri ──────────────────────────
-// 32 slot, 36 efekt tipi; aynı efekt birden fazla kez eklenebilir. Üstte
-// gerçek zamanlı Spectrum Analyzer (20 Hz – 20 kHz, dB ölçeği) yer alır.
+// 32 slot, 36 efekt tipi; aynı efekt birden fazla kez eklenebilir. Gerçek
+// zamanlı analyzer, parametrik EQ düzenleyicisinin arka planında yer alır.
 
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
@@ -63,6 +58,7 @@ fun FxRackScreen(viewModel: GranularViewModel) {
     val isPlaying by viewModel.isPlaying.collectAsState()
     val outputSpectrum by viewModel.outputSpectrum.collectAsState()
     val outputSpectrumPeaks by viewModel.outputSpectrumPeaks.collectAsState()
+    val outputSampleRate by viewModel.outputSampleRate.collectAsState()
     val allBypassed = effects.isNotEmpty() && effects.none { it.isEnabled }
     var showBrowser by remember { mutableStateOf(false) }
     val context = LocalContext.current
@@ -86,9 +82,7 @@ fun FxRackScreen(viewModel: GranularViewModel) {
             }
         }
 
-        SpectrumAnalyzerPanel(outputSpectrum, outputSpectrumPeaks, isPlaying, Modifier.fillMaxWidth().height(120.dp))
-
-        Row(Modifier.fillMaxWidth().padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
             ProButton(
                 label = stringResource(R.string.fx_add_effect),
                 modifier = Modifier.weight(1.3f),
@@ -132,7 +126,20 @@ fun FxRackScreen(viewModel: GranularViewModel) {
                     onToggle = { viewModel.toggleFxEffect(effect.id) },
                     onDelete = { viewModel.removeFxEffect(effect.id) },
                     onMove = { delta -> viewModel.moveFxEffect(effect.id, delta) },
-                    onParam = { key, value -> viewModel.setFxParameter(effect.id, key, value) }
+                    onParam = { key, value -> viewModel.setFxParameter(effect.id, key, value) },
+                    spectrum = outputSpectrum,
+                    spectrumPeaks = outputSpectrumPeaks,
+                    analyzerActive = isPlaying,
+                    outputSampleRate = outputSampleRate,
+                    onParams = { firstKey, firstValue, secondKey, secondValue ->
+                        viewModel.setFxParameters(
+                            effect.id,
+                            firstKey,
+                            firstValue,
+                            secondKey,
+                            secondValue
+                        )
+                    }
                 )
             }
             if (effects.isEmpty()) {
@@ -166,101 +173,6 @@ fun FxRackScreen(viewModel: GranularViewModel) {
     }
 }
 
-// ── Spectrum Analyzer Paneli ────────────────────────────────────────────────
-// X ekseni: 20 Hz – 20 kHz (logaritmik), Y ekseni: 0 .. -84 dB. Sinyali
-// değiştirmez, yalnızca motor çıkışını görselleştirir.
-
-@Composable
-private fun SpectrumAnalyzerPanel(spectrum: FloatArray, peaks: FloatArray, active: Boolean, modifier: Modifier = Modifier) {
-    Surface(
-        modifier = modifier,
-        color = SurfaceDark.copy(alpha = .95f),
-        shape = RoundedCornerShape(DesignTokens.radiusMedium),
-        border = BorderStroke(1.dp, if (active) NeonCyan.copy(alpha = .25f) else BorderColor.copy(alpha = .4f)),
-        shadowElevation = 2.dp
-    ) {
-        Box {
-            Canvas(Modifier.fillMaxSize().padding(start = 8.dp, end = 30.dp, top = 18.dp, bottom = 14.dp)) {
-                val w = size.width
-                val h = size.height
-                val gridColor = BorderColor.copy(alpha = .35f)
-                val dash = PathEffect.dashPathEffect(floatArrayOf(3f, 5f))
-
-                // Yatay dB ızgarası: her -12 dB'de bir çizgi (0 .. -84)
-                for (db in 0..84 step 12) {
-                    val y = h * db / 84f
-                    drawLine(gridColor, Offset(0f, y), Offset(w, y), 1f, pathEffect = dash)
-                }
-                // Dikey frekans ızgarası: 100 Hz, 1 kHz, 10 kHz işaretleri
-                val logRange = ln(SpectrumAnalyzer.MAX_FREQ / SpectrumAnalyzer.MIN_FREQ)
-                listOf(50f, 100f, 500f, 1000f, 5000f, 10000f).forEach { freq ->
-                    val x = w * (ln(freq / SpectrumAnalyzer.MIN_FREQ) / logRange)
-                    drawLine(gridColor, Offset(x, 0f), Offset(x, h), 1f, pathEffect = dash)
-                }
-
-                // Bant çubukları
-                val bars = spectrum.size.coerceAtLeast(1)
-                val gap = 1.5f
-                val barWidth = (w - gap * (bars - 1)) / bars
-                repeat(bars) { index ->
-                    val energy = spectrum.getOrElse(index) { 0f }.coerceIn(0f, 1f)
-                    if (energy <= 0.004f) return@repeat
-                    val x = index * (barWidth + gap) + barWidth / 2f
-                    val color = if (active) {
-                        // Yüksek enerji camgöbeğinden pembeye kayar (klip uyarısı hissi)
-                        if (energy > .86f) NeonPink.copy(alpha = .9f)
-                        else NeonCyan.copy(alpha = .25f + energy * .75f)
-                    } else {
-                        TextMuted.copy(alpha = .25f)
-                    }
-                    drawLine(
-                        color = color,
-                        start = Offset(x, h),
-                        end = Offset(x, h * (1f - energy)),
-                        strokeWidth = barWidth
-                    )
-                }
-                // Peak-hold işaretleri: tepe değeri bir süre asılı kalır, sonra süzülür
-                repeat(bars) { index ->
-                    val peak = peaks.getOrElse(index) { 0f }.coerceIn(0f, 1f)
-                    if (peak <= 0.012f) return@repeat
-                    val x0 = index * (barWidth + gap)
-                    val y = h * (1f - peak)
-                    drawLine(
-                        color = if (active) NeonCyanBright.copy(alpha = .85f) else TextMuted.copy(alpha = .3f),
-                        start = Offset(x0, y),
-                        end = Offset(x0 + barWidth, y),
-                        strokeWidth = 1.6f
-                    )
-                }
-            }
-            // Eksen etiketleri
-            Text(
-                stringResource(R.string.fx_spectrum_analyzer),
-                color = TextMuted, fontFamily = FontFamily.Monospace, fontSize = 8.sp,
-                modifier = Modifier.padding(start = 8.dp, top = 5.dp)
-            )
-            Column(
-                Modifier.align(Alignment.CenterEnd).padding(end = 4.dp).fillMaxHeight().padding(top = 16.dp, bottom = 12.dp),
-                verticalArrangement = Arrangement.SpaceBetween,
-                horizontalAlignment = Alignment.End
-            ) {
-                listOf("0", "-24", "-48", "-84").forEach {
-                    Text(it, color = TextMuted.copy(alpha = .8f), fontFamily = FontFamily.Monospace, fontSize = 7.sp)
-                }
-            }
-            Row(
-                Modifier.align(Alignment.BottomStart).fillMaxWidth().padding(start = 8.dp, end = 30.dp, bottom = 2.dp)
-            ) {
-                // 20 Hz-20 kHz log ölçeğinde yaklaşık konumlar
-                Text("100", color = TextMuted.copy(alpha = .8f), fontFamily = FontFamily.Monospace, fontSize = 7.sp, modifier = Modifier.weight(.233f))
-                Text("1k", color = TextMuted.copy(alpha = .8f), fontFamily = FontFamily.Monospace, fontSize = 7.sp, modifier = Modifier.weight(.333f))
-                Text("10k", color = TextMuted.copy(alpha = .8f), fontFamily = FontFamily.Monospace, fontSize = 7.sp, modifier = Modifier.weight(.434f))
-            }
-        }
-    }
-}
-
 // ── Efekt Kartı ─────────────────────────────────────────────────────────────
 
 private fun categoryAccent(category: FxCategory): Color = when (category) {
@@ -281,7 +193,12 @@ private fun FxCard(
     onToggle: () -> Unit,
     onDelete: () -> Unit,
     onMove: (Int) -> Unit,
-    onParam: (String, Float) -> Unit
+    onParam: (String, Float) -> Unit,
+    onParams: (String, Float, String, Float) -> Unit,
+    spectrum: FloatArray,
+    spectrumPeaks: FloatArray,
+    analyzerActive: Boolean,
+    outputSampleRate: Int
 ) {
     var expanded by remember(effect.id) { mutableStateOf(false) }
     val accent = categoryAccent(effect.type.category)
@@ -347,7 +264,12 @@ private fun FxCard(
                             midQ = effect.params["midQ"] ?: 1f,
                             highFreq = effect.params["highFreq"] ?: 6000f,
                             highGain = effect.params["highGain"] ?: 0f,
-                            modifier = Modifier.fillMaxWidth().height(96.dp).padding(vertical = 4.dp)
+                            modifier = Modifier.fillMaxWidth().height(150.dp).padding(vertical = 4.dp),
+                            sampleRate = outputSampleRate,
+                            spectrum = spectrum,
+                            spectrumPeaks = spectrumPeaks,
+                            analyzerActive = analyzerActive && effect.isEnabled,
+                            onParametersChange = onParams
                         )
                     }
                     // Parametreler doğrudan katalog spec'inden üretilir

@@ -40,7 +40,9 @@
                 <data android:mimeType="application/json" />
                 <data android:mimeType="application/octet-stream" />
             </intent-filter>
-            <intent-filter>
+            <!-- file:// URI'lerinde host tanımı yoktur; bu filtre web/app-link
+                 değil, yerel .granulab dosyalarını açmak içindir. -->
+            <intent-filter tools:ignore="AppLinkUrlError">
                 <action android:name="android.intent.action.VIEW" />
                 <category android:name="android.intent.category.DEFAULT" />
                 <data android:scheme="file" />

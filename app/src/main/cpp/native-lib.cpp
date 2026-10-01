@@ -112,6 +112,7 @@ Java_com_example_granularreport_NativeAudioEngine_setParameterNative(
         case 51: engine.setReverbSize(value); break;
         case 52: engine.setReverbPreDelay(value); break;
         case 53: engine.setReverbWidth(value); break;
+        case 54: engine.setEndPosition(value); break;
         default: break;
     }
 }

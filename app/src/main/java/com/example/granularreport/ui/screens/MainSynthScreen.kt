@@ -76,6 +76,7 @@ fun MainSynthScreen(
     onImportPreset: () -> Unit = {}
 ) {
     val startPosition by viewModel.startPosition.collectAsState()
+    val endPosition by viewModel.endPosition.collectAsState()
     val playbackPosition by viewModel.playbackPosition.collectAsState()
     val activeGrains by viewModel.activeGrains.collectAsState()
     val waveformData by viewModel.waveformData.collectAsState()
@@ -119,11 +120,13 @@ fun MainSynthScreen(
                 granular = granular,
                 status = statusMessage,
                 startPosition = startPosition,
+                endPosition = endPosition,
                 playbackPosition = playbackPosition,
                 playheads = playheads.toInt(),
                 activeGrains = activeGrains,
                 waveformData = waveformData,
                 onStartPositionChange = viewModel::setStartPosition,
+                onEndPositionChange = viewModel::setEndPosition,
                 onImport = onPickFile,
                 onPlay = viewModel::togglePlay,
                 onMode = viewModel::toggleGranularEngine,
@@ -362,11 +365,13 @@ private fun TransportPanel(
     granular: Boolean,
     status: String,
     startPosition: Float,
+    endPosition: Float,
     playbackPosition: Float,
     playheads: Int,
     activeGrains: List<GrainState>,
     waveformData: FloatArray?,
     onStartPositionChange: (Float) -> Unit,
+    onEndPositionChange: (Float) -> Unit,
     onImport: () -> Unit,
     onPlay: () -> Unit,
     onMode: () -> Unit,
@@ -416,14 +421,16 @@ private fun TransportPanel(
                 if (isAudioLoaded) {
                     WaveformCanvas(
                         startPosition = startPosition,
+                        endPosition = endPosition,
                         playbackPosition = playbackPosition,
                         playheadsPerVoice = playheads,
                         activeGrains = activeGrains,
                         waveformData = waveformData,
                         isGranularEnabled = granular,
                         onStartPositionChange = onStartPositionChange,
+                        onEndPositionChange = onEndPositionChange,
                         modifier = Modifier.fillMaxSize().semantics {
-                            contentDescription = "Waveform, start ${(startPosition * 100).toInt()} percent"
+                            contentDescription = "Waveform, start ${(startPosition * 100).toInt()} percent, finish ${(endPosition * 100).toInt()} percent"
                         }
                     )
                     TextButton(

@@ -71,10 +71,11 @@ class PresetStore(context: Context) {
 
     private fun serialize(preset: SynthPreset): String {
         val root = JSONObject()
-        root.put("schemaVersion", 2)
+        root.put("schemaVersion", 3)
         root.put("sourceName", preset.sourceName)
         root.put("playbackPosition", preset.playbackPosition)
         root.put("startPosition", preset.startPosition)
+        root.put("endPosition", preset.endPosition)
         root.put("grainSizeMs", preset.grainSizeMs)
         root.put("density", preset.density)
         root.put("maxGrains", preset.maxGrains)
@@ -217,6 +218,7 @@ class PresetStore(context: Context) {
             sourceName = root.optString("sourceName", ""),
             playbackPosition = root.optDouble("playbackPosition", 0.3).toFloat(),
             startPosition = root.optDouble("startPosition", 0.3).toFloat(),
+            endPosition = root.optDouble("endPosition", 1.0).toFloat(),
             grainSizeMs = root.optDouble("grainSizeMs", 100.0).toFloat(),
             density = root.optDouble("density", 8.0).toFloat(),
             maxGrains = root.optDouble("maxGrains", 8.0).toFloat(),

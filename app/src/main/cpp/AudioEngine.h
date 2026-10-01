@@ -80,6 +80,7 @@ public:
     void setGrainSize(float ms);
     void setPosition(float percent);
     void setStartPosition(float percent);
+    void setEndPosition(float percent);
     void setMaxActiveGrains(int count);
     void setPitch(float semitones);
     void setDensity(float grainsPerSecond);
@@ -213,6 +214,7 @@ private:
     std::atomic<float> mGrainSizeMs{100.0f};
     std::atomic<float> mPositionPercent{0.0f};
     std::atomic<float> mStartPositionPct{0.0f}; // Static base spawn point
+    std::atomic<float> mEndPositionPct{100.0f}; // Exclusive playback-region end
     std::atomic<int>   mMaxActiveGrains{16};    // Grain count limit
     std::atomic<float> mPitchSemitones{0.0f}; // Global Pitch
     std::atomic<float> mDensityHz{5.0f};

@@ -1,4 +1,5 @@
 #pragma once
+#include <cstdint>
 
 namespace oboe {
 
@@ -33,11 +34,30 @@ public:
             int32_t numFrames) = 0;
 };
 
+class AudioStreamErrorCallback {
+public:
+    virtual ~AudioStreamErrorCallback() = default;
+    virtual void onErrorAfterClose(class AudioStream*, Result) {}
+};
+
+class BufferSizeResult {
+public:
+    explicit BufferSizeResult(int32_t value) : value_(value) {}
+    explicit operator bool() const { return true; }
+    int32_t value() const { return value_; }
+    Result error() const { return Result::OK; }
+private:
+    int32_t value_;
+};
+
 class AudioStream {
 public:
     virtual ~AudioStream() = default;
     virtual int getSampleRate() const { return 48000; }
     virtual AudioFormat getFormat() const { return AudioFormat::Float; }
+    virtual int32_t getFramesPerBurst() const { return 192; }
+    virtual int32_t getBufferSizeInFrames() const { return 384; }
+    virtual BufferSizeResult setBufferSizeInFrames(int32_t size) { return BufferSizeResult(size); }
     virtual void requestStop() {}
     virtual Result requestStart() { return Result::OK; }
     virtual void close() {}
@@ -52,12 +72,13 @@ public:
     AudioStreamBuilder* setFormat(AudioFormat) { return this; }
     AudioStreamBuilder* setChannelCount(ChannelCount) { return this; }
     AudioStreamBuilder* setDataCallback(AudioStreamDataCallback*) { return this; }
+    AudioStreamBuilder* setErrorCallback(AudioStreamErrorCallback*) { return this; }
     AudioStreamBuilder* setUsage(Usage) { return this; }
     AudioStreamBuilder* setContentType(ContentType) { return this; }
     
     template<typename T>
     Result openStream(T& streamPtr) { 
-        // Dummy implementation to avoid "no viable conversion" error
+        streamPtr.reset(new AudioStream());
         return Result::OK; 
     }
 };

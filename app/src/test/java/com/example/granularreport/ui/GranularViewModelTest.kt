@@ -2,6 +2,7 @@ package com.example.granularreport.ui
 
 import com.example.granularreport.NativeAudioEngine
 import io.mockk.every
+import io.mockk.clearMocks
 import io.mockk.mockkObject
 import io.mockk.unmockkAll
 import io.mockk.verify
@@ -73,6 +74,40 @@ class GranularViewModelTest {
         // Check if correct param ID (PARAM_START_POS_STATIC = 17) is used and multiplied by 100
         verify { NativeAudioEngine.setParameter(NativeAudioEngine.PARAM_START_POS_STATIC, targetStartPos * 100f) }
         verify { NativeAudioEngine.setParameter(NativeAudioEngine.PARAM_POSITION, targetStartPos * 100f) }
+    }
+
+    @Test
+    fun `playback region keeps start before finish and updates native end marker`() {
+        viewModel.setEndPosition(0.7f)
+        viewModel.setStartPosition(0.9f)
+
+        assertEquals(0.7f, viewModel.endPosition.value)
+        assertEquals(0.69f, viewModel.startPosition.value, 0.0001f)
+        verify { NativeAudioEngine.setParameter(NativeAudioEngine.PARAM_END_POS_STATIC, 70f) }
+        verify { NativeAudioEngine.setParameter(NativeAudioEngine.PARAM_START_POS_STATIC, 69f) }
+
+        viewModel.setEndPosition(0.2f)
+        assertEquals(0.7f, viewModel.endPosition.value)
+    }
+
+    @Test
+    fun `continuous EQ edit updates only target native slot parameters`() {
+        viewModel.addFxEffect(FxType.PARAM_EQ)
+        clearMocks(NativeAudioEngine, answers = false, recordedCalls = true)
+
+        viewModel.setFxParameters(
+            viewModel.fxEffects.value.single().id,
+            "midFreq",
+            2400f,
+            "midGain",
+            4.5f
+        )
+
+        assertEquals(2400f, viewModel.fxEffects.value.single().params["midFreq"])
+        assertEquals(4.5f, viewModel.fxEffects.value.single().params["midGain"])
+        verify(exactly = 1) { NativeAudioEngine.setFxSlotParam(0, 2, 2400f) }
+        verify(exactly = 1) { NativeAudioEngine.setFxSlotParam(0, 3, 4.5f) }
+        verify(exactly = 0) { NativeAudioEngine.setFxSlot(any(), any(), any()) }
     }
 
     @Test
@@ -234,6 +269,19 @@ class GranularViewModelTest {
 
         assertEquals("current.wav", viewModel.loadedFileName.value)
         assertTrue(viewModel.voiceLanes.value.all { it.sampleIndex == 1 && it.sampleMax == 1 })
+    }
+
+    @Test
+    fun `preset restores the complete playback region`() {
+        val preset = viewModel.capturePreset().copy(startPosition = .2f, endPosition = .8f)
+
+        viewModel.applyPreset(preset)
+
+        assertEquals(.2f, viewModel.startPosition.value)
+        assertEquals(.8f, viewModel.endPosition.value)
+        assertEquals(.2f, viewModel.playbackPosition.value)
+        verify { NativeAudioEngine.setParameter(NativeAudioEngine.PARAM_START_POS_STATIC, 20f) }
+        verify { NativeAudioEngine.setParameter(NativeAudioEngine.PARAM_END_POS_STATIC, 80f) }
     }
 
     @Test

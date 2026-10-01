@@ -211,6 +211,7 @@ object PresetSharing {
             sourceName = "",
             playbackPosition = 0f,
             startPosition = json.optDouble("startPosition", 0.0).toFloat(),
+            endPosition = json.optDouble("endPosition", 1.0).toFloat(),
             grainSizeMs = json.optDouble("grainSizeMs", 200.0).toFloat(),
             density = json.optDouble("density", 10.0).toFloat(),
             maxGrains = json.optDouble("maxGrains", 8.0).toFloat(),

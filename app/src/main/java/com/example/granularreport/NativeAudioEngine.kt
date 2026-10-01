@@ -283,4 +283,5 @@ object NativeAudioEngine {
     const val PARAM_REVERB_SIZE = 51
     const val PARAM_REVERB_PRE_DELAY = 52
     const val PARAM_REVERB_WIDTH = 53
+    const val PARAM_END_POS_STATIC = 54
 }

@@ -6,6 +6,7 @@ data class SynthPreset(
     val sourceName: String,
     val playbackPosition: Float,
     val startPosition: Float,
+    val endPosition: Float = 1f,
     val grainSizeMs: Float,
     val density: Float,
     val maxGrains: Float,

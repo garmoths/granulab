@@ -13,6 +13,7 @@ import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.Fill
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.unit.dp
 import com.example.granularreport.ui.GrainState
 import com.example.granularreport.ui.theme.*
 import kotlin.math.PI
@@ -21,18 +22,25 @@ import kotlin.math.cos
 import kotlin.math.exp
 import kotlin.math.sin
 
+private enum class WaveformMarker { START, END }
+
 @Composable
 fun WaveformCanvas(
     startPosition:     Float,
+    endPosition:       Float,
     playbackPosition:  Float,   // ← transport cursor (0..1), hareketli
     playheadsPerVoice: Int,     // ← Kaç playhead lazeri çizilecek?
     activeGrains:      List<GrainState>,
     waveformData:      FloatArray?,
     isGranularEnabled: Boolean,
     onStartPositionChange: (Float) -> Unit,
+    onEndPositionChange: (Float) -> Unit,
     modifier:          Modifier = Modifier
 ) {
     var canvasWidthPx by remember { mutableFloatStateOf(1f) }
+    val currentEndPosition by rememberUpdatedState(endPosition)
+    val currentOnStartPositionChange by rememberUpdatedState(onStartPositionChange)
+    val currentOnEndPositionChange by rememberUpdatedState(onEndPositionChange)
     
     // Zoom ve Pan state'leri
     var scale   by remember { mutableFloatStateOf(1f) }
@@ -41,16 +49,27 @@ fun WaveformCanvas(
     Canvas(
         modifier = modifier.pointerInput(Unit) {
             awaitEachGesture {
-                awaitFirstDown()
+                val down = awaitFirstDown()
+                val endX = currentEndPosition * canvasWidthPx * scale + offsetX
+                val endHandleRadius = 32.dp.toPx()
+                val activeMarker = if (abs(down.position.x - endX) <= endHandleRadius) {
+                    WaveformMarker.END
+                } else {
+                    WaveformMarker.START
+                }
                 do {
                     val event   = awaitPointerEvent()
                     val changes = event.changes
 
                     if (changes.size == 1) {
-                        // Tek parmak: Start Position (Playhead) Sürükleme
+                        // Tek parmak: gesture başında seçilen marker'ı sürükle.
                         val x     = changes[0].position.x
                         val dataX = (x - offsetX) / scale
-                        onStartPositionChange((dataX / canvasWidthPx).coerceIn(0f, 1f))
+                        val position = (dataX / canvasWidthPx).coerceIn(0f, 1f)
+                        when (activeMarker) {
+                            WaveformMarker.START -> currentOnStartPositionChange(position)
+                            WaveformMarker.END -> currentOnEndPositionChange(position)
+                        }
                     } else if (changes.size >= 2) {
                         // Çoklu parmak: Pinch-to-Zoom ve Kaydırma (Pan)
                         val zoom      = event.calculateZoom()
@@ -130,6 +149,7 @@ fun WaveformCanvas(
 
         // ── 2. Transport İlerleme (Puslu Şerit) ───────────────────────────
         val bpStart = startPosition    * w * scale + offsetX
+        val bpEnd   = endPosition      * w * scale + offsetX
         val bpCur   = playbackPosition * w * scale + offsetX
         if (bpCur > bpStart && bpCur - bpStart > 2f) {
             drawRect(
@@ -146,8 +166,26 @@ fun WaveformCanvas(
             )
         }
 
+        // Seçili playback bölgesi dışında kalan sesi görsel olarak karart.
+        if (bpStart > 0f) {
+            drawRect(
+                color = DeepBlack.copy(alpha = .48f),
+                topLeft = Offset.Zero,
+                size = Size(bpStart.coerceAtMost(w), h)
+            )
+        }
+        if (bpEnd < w) {
+            val clippedEnd = bpEnd.coerceAtLeast(0f)
+            drawRect(
+                color = DeepBlack.copy(alpha = .48f),
+                topLeft = Offset(clippedEnd, 0f),
+                size = Size((w - clippedEnd).coerceAtLeast(0f), h)
+            )
+        }
+
         // ── 3. Multi-Playhead Lazerleri (Gecikmeli Cursors) ────────────────
         val numPlayheads = playheadsPerVoice.coerceIn(1, 4)
+        val visibleRegionWidth = (bpEnd - bpStart).coerceAtLeast(1f)
         for (p in numPlayheads - 1 downTo 0) {
             // Playhead delay simülasyonu (ekranda hafifçe arkadan gelsin)
             // C++'ta playheadTimeOffset = p * 0.02 * rate (yaklaşık 20ms)
@@ -156,7 +194,8 @@ fun WaveformCanvas(
             var cursorX = bpCur + pxDelay
             
             // Loop sarmalaması (wrap)
-            while(cursorX > (w * scale + offsetX)) cursorX -= (w * scale)
+            while (cursorX > bpEnd) cursorX -= visibleRegionWidth
+            while (cursorX < bpStart) cursorX += visibleRegionWidth
             
             if (cursorX in 0f..w) {
                 val alpha = 1f - (p * 0.25f) // Arkadaki kafalar daha saydam
@@ -178,16 +217,7 @@ fun WaveformCanvas(
             }
         }
 
-        // ── 4. Kırmızı/Mor Ana Playhead (Start Position — Statik) ──────────
-        val sx = startPosition * w * scale + offsetX
-        if (sx in 0f..w) {
-            drawLine(color = NeonPink.copy(alpha = 0.6f), start = Offset(sx, 0f), end = Offset(sx, h), strokeWidth = 6f)
-            drawLine(color = Color.White.copy(alpha = 0.9f), start = Offset(sx, 0f), end = Offset(sx, h), strokeWidth = 2f)
-            drawCircle(Color.White, radius = 5f, center = Offset(sx, 15f))
-            drawCircle(NeonPink, radius = 3f, center = Offset(sx, 15f))
-        }
-
-        // ── 5. Granular Mode Grains (Professional Visualization) ──────────
+        // ── 4. Granular Mode Grains (Professional Visualization) ──────────
         if (isGranularEnabled && activeGrains.isNotEmpty()) {
             // Lane accent hues (4 distinct hues)
             val laneHues = floatArrayOf(185f, 280f, 45f, 340f)
@@ -316,6 +346,23 @@ fun WaveformCanvas(
                     )
                 }
             }
+        }
+
+        // Start/finish marker'ları en son çizilir; grain görselleri sınırları
+        // örtemez ve dokunma hedefleri her zaman net kalır.
+        val startX = startPosition * w * scale + offsetX
+        if (startX in 0f..w) {
+            drawLine(color = NeonPink.copy(alpha = .6f), start = Offset(startX, 0f), end = Offset(startX, h), strokeWidth = 6f)
+            drawLine(color = Color.White.copy(alpha = .9f), start = Offset(startX, 0f), end = Offset(startX, h), strokeWidth = 2f)
+            drawCircle(Color.White, radius = 5f, center = Offset(startX, 15f))
+            drawCircle(NeonPink, radius = 3f, center = Offset(startX, 15f))
+        }
+        val finishX = endPosition * w * scale + offsetX
+        if (finishX in 0f..w) {
+            drawLine(color = NeonPurple.copy(alpha = .65f), start = Offset(finishX, 0f), end = Offset(finishX, h), strokeWidth = 6f)
+            drawLine(color = Color.White.copy(alpha = .9f), start = Offset(finishX, 0f), end = Offset(finishX, h), strokeWidth = 2f)
+            drawCircle(Color.White, radius = 5f, center = Offset(finishX, h - 15f))
+            drawCircle(NeonPurple, radius = 3f, center = Offset(finishX, h - 15f))
         }
     }
 }

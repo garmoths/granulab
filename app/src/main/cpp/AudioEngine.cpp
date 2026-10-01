@@ -94,6 +94,10 @@ void AudioEngine::setStartPosition(float percent)   {
     mStartPositionPct = fmaxf(0.0f, fminf(100.0f, percent));
     mLoopResetRequested = true;
 }
+void AudioEngine::setEndPosition(float percent)     {
+    mEndPositionPct = fmaxf(0.0f, fminf(100.0f, percent));
+    mLoopResetRequested = true;
+}
 void AudioEngine::setMaxActiveGrains(int count)     { mMaxActiveGrains  = count; }
 void AudioEngine::setPitch(float semitones)         { mPitchSemitones  = semitones; }
 void AudioEngine::setDensity(float grainsPerSecond) { mDensityHz       = grainsPerSecond; }
@@ -665,7 +669,14 @@ void AudioEngine::spawnGrainForVoice(Grain& grain, int laneIndex, int playheadIn
         1.0f,
         fminf(totalSamples - 3.0f, (mStartPositionPct.load() / 100.0f) * totalSamples)
     );
-    float basePosition = fmaxf(regionStart, (mSmoothedPositionPct / 100.0f) * totalSamples);
+    const float regionEnd = fmaxf(
+        regionStart + 1.0f,
+        fminf(totalSamples - 1.0f, (mEndPositionPct.load() / 100.0f) * totalSamples)
+    );
+    float basePosition = fmaxf(
+        regionStart,
+        fminf(regionEnd - 1.0f, (mSmoothedPositionPct / 100.0f) * totalSamples)
+    );
     
     // Random is a bipolar radius around the live transport. The old forward-
     // only mapping centered every Gaussian draw halfway to the end of the file,
@@ -674,7 +685,7 @@ void AudioEngine::spawnGrainForVoice(Grain& grain, int laneIndex, int playheadIn
     if (mRandomDistribution.load() == 1) {
         bipolarUnit = fmaxf(-1.0f, fminf(1.0f, gaussianRandom() / 2.5f));
     }
-    const float regionLength = fmaxf(1.0f, totalSamples - regionStart - 2.0f);
+    const float regionLength = fmaxf(1.0f, regionEnd - regionStart - 1.0f);
     const float randomRadius = (mSmoothedRandomAmount / 100.0f) * regionLength * 0.5f;
     const float randOffset = bipolarUnit * randomRadius;
 
@@ -733,10 +744,10 @@ void AudioEngine::spawnGrainForVoice(Grain& grain, int laneIndex, int playheadIn
 
     // The marker defines the hard lower edge of the playable region. Random,
     // spray, playhead spread and reverse playback must all remain between the
-    // marker and the end of the source. This also prevents non-cyclic grains
+    // start/end markers. This also prevents non-cyclic grains
     // from wrapping around into audio that the user excluded.
     const float absoluteIncrement = fmaxf(0.0001f, fabsf(grain.increment));
-    const float availableSourceSamples = fmaxf(1.0f, (float)bufferSize - regionStart - 3.0f);
+    const float availableSourceSamples = fmaxf(1.0f, regionEnd - regionStart - 2.0f);
     const int maximumSafeDuration = std::max(
         1,
         (int)(availableSourceSamples / absoluteIncrement) + 1
@@ -744,16 +755,16 @@ void AudioEngine::spawnGrainForVoice(Grain& grain, int laneIndex, int playheadIn
     grain.durationSamples = std::min(grain.durationSamples, maximumSafeDuration);
     const float sourceSpan = absoluteIncrement * (float)(grain.durationSamples - 1);
     if (grain.increment >= 0.0f) {
-        const float lastSafeStart = fmaxf(regionStart, (float)bufferSize - sourceSpan - 3.0f);
+        const float lastSafeStart = fmaxf(regionStart, regionEnd - sourceSpan - 2.0f);
         grain.currentPosition = fmaxf(regionStart, fminf(lastSafeStart, grain.currentPosition));
     } else {
         const float firstSafeStart = fminf(
-            (float)bufferSize - 2.0f,
+            regionEnd - 1.0f,
             regionStart + sourceSpan
         );
         grain.currentPosition = fmaxf(
             firstSafeStart,
-            fminf((float)bufferSize - 2.0f, grain.currentPosition)
+            fminf(regionEnd - 1.0f, grain.currentPosition)
         );
     }
 
@@ -1118,6 +1129,11 @@ oboe::DataCallbackResult AudioEngine::onAudioReady(
                     fminf((float)bufferSize - 1.0f,
                           (mStartPositionPct.load() / 100.0f) * (float)(bufferSize - 1))
                 );
+                const float loopEnd = fmaxf(
+                    loopStart + 1.0f,
+                    fminf((float)bufferSize,
+                          (mEndPositionPct.load() / 100.0f) * (float)bufferSize)
+                );
 
                 if (mLoopResetRequested.exchange(false)) {
                     mLoopPosition = loopStart;
@@ -1128,12 +1144,12 @@ oboe::DataCallbackResult AudioEngine::onAudioReady(
                 sample = applyAntiAliasL(sample);  // Mono olduğu için L kanalını kullan
                 // A short smooth crossfade turns arbitrary files into
                 // click-free loops even when their endpoints do not match.
-                const int loopLength = std::max(1, bufferSize - (int)loopStart);
+                const int loopLength = std::max(1, (int)(loopEnd - loopStart));
                 const int crossfadeFrames = std::max(
                     1,
                     std::min(loopLength / 4, std::max(8, sampleRate / 200))
                 );
-                const float crossfadeStart = (float)(bufferSize - crossfadeFrames);
+                const float crossfadeStart = loopEnd - (float)crossfadeFrames;
                 if (mLoopPosition >= crossfadeStart) {
                     float blend = (mLoopPosition - crossfadeStart) / (float)crossfadeFrames;
                     blend = blend * blend * (3.0f - 2.0f * blend);
@@ -1151,12 +1167,12 @@ oboe::DataCallbackResult AudioEngine::onAudioReady(
                 float sourceRateRatio = (float)mBankSampleRates[0].load() / (float)sampleRate;
                 float pitchMult = powf(2.0f, mSmoothedPitchSemitones / 12.0f) * sourceRateRatio;
                 mLoopPosition += pitchMult;
-                if (mLoopPosition >= bufferSize) {
+                if (mLoopPosition >= loopEnd) {
                     // The first crossfade section has already been mixed into
                     // the tail, so resume after it instead of replaying it.
-                    mLoopPosition = loopStart + (mLoopPosition - (float)bufferSize) +
+                    mLoopPosition = loopStart + (mLoopPosition - loopEnd) +
                                     (float)crossfadeFrames;
-                    if (mLoopPosition >= bufferSize) mLoopPosition = loopStart;
+                    if (mLoopPosition >= loopEnd) mLoopPosition = loopStart;
                 }
             }
         } else {

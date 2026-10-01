@@ -42,6 +42,8 @@ import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
 
+private const val MIN_PLAYBACK_REGION = 0.01f
+
 data class AudioLoadResult(
     val floatData: FloatArray,
     val sampleRate: Int,
@@ -98,13 +100,15 @@ class GranularViewModel(application: Application) : AndroidViewModel(application
     // Oynatılan ses dosyasının toplam süresi (saniye)
     private var audioDurationSec = 0f
 
-    // Transport (Hareket eden okuma kafası): startPosition → 1.0
+    // Transport (Hareket eden okuma kafası): startPosition → endPosition
     private val _playbackPosition = MutableStateFlow(0f)
     val playbackPosition: StateFlow<Float> = _playbackPosition.asStateFlow()
 
     // ── Granüler parametreler ─────────────────────────────────────────────
     private val _startPosition   = MutableStateFlow(0f)   // 0 – 1.0
     val startPosition: StateFlow<Float> = _startPosition.asStateFlow()
+    private val _endPosition = MutableStateFlow(1f)
+    val endPosition: StateFlow<Float> = _endPosition.asStateFlow()
 
     private val _grainSizeMs     = MutableStateFlow(200f)   // ms
     val grainSizeMs: StateFlow<Float> = _grainSizeMs.asStateFlow()
@@ -244,6 +248,8 @@ class GranularViewModel(application: Application) : AndroidViewModel(application
     // Spectrum peak-hold işaretleri (profesyonel analizör davranışı)
     private val _outputSpectrumPeaks = MutableStateFlow(FloatArray(SPECTRUM_BANDS))
     val outputSpectrumPeaks: StateFlow<FloatArray> = _outputSpectrumPeaks.asStateFlow()
+    private val _outputSampleRate = MutableStateFlow(48000)
+    val outputSampleRate: StateFlow<Int> = _outputSampleRate.asStateFlow()
 
     private var visualSyncJob: Job? = null
     private var transportJob: Job? = null  // İlerleyen okuma kafası
@@ -376,6 +382,7 @@ class GranularViewModel(application: Application) : AndroidViewModel(application
             sourceName = _loadedFileName.value,
             playbackPosition = _playbackPosition.value,
             startPosition = _startPosition.value,
+            endPosition = _endPosition.value,
             grainSizeMs = _grainSizeMs.value,
             density = _density.value,
             maxGrains = _maxGrains.value,
@@ -418,7 +425,7 @@ class GranularViewModel(application: Application) : AndroidViewModel(application
     }
 
     fun applyPreset(preset: SynthPreset) {
-        setStartPosition(preset.startPosition)
+        setPlaybackRegion(preset.startPosition, preset.endPosition)
         setGrainSizeMs(preset.grainSizeMs)
         setDensity(preset.density)
         setMaxGrains(preset.maxGrains)
@@ -588,8 +595,8 @@ class GranularViewModel(application: Application) : AndroidViewModel(application
         _voiceLanes.value = lanes
         syncVoiceLanesToEngine(lanes)
         resetFxRack()
-        // Reset playback and start positions
-        setStartPosition(0f)
+        // Reset playback region
+        setPlaybackRegion(0f, 1f)
         _playbackPosition.value = 0f
         NativeAudioEngine.setParameter(NativeAudioEngine.PARAM_POSITION, 0f)
         _statusMessage.value = str(R.string.status_reset_defaults)
@@ -814,7 +821,7 @@ class GranularViewModel(application: Application) : AndroidViewModel(application
         _loadedFileName.value = entry.fileName
         _waveformData.value = sampleWaveformPreviews.getOrNull(slot - 1)
         audioDurationSec = entry.durationSeconds
-        setStartPosition(0f)
+        setPlaybackRegion(0f, 1f)
         _statusMessage.value = str(R.string.status_slot_selected, entry.slot, entry.fileName)
     }
 
@@ -879,12 +886,37 @@ class GranularViewModel(application: Application) : AndroidViewModel(application
     // Parametre setter'ları  →  ViewModel state + C++ motor
     // ─────────────────────────────────────────────────────────────────────
     fun setStartPosition(f: Float) {
-        val safe = f.coerceIn(0f, 1f)
+        val safe = f.coerceIn(0f, (_endPosition.value - MIN_PLAYBACK_REGION).coerceAtLeast(0f))
         _startPosition.value = safe
         _playbackPosition.value = safe
         transportSeekRequest = safe
         NativeAudioEngine.setParameter(NativeAudioEngine.PARAM_START_POS_STATIC, safe * 100f)
         NativeAudioEngine.setParameter(NativeAudioEngine.PARAM_POSITION, safe * 100f)
+    }
+
+    fun setEndPosition(f: Float) {
+        val minimumEnd = (_startPosition.value + MIN_PLAYBACK_REGION).coerceAtMost(1f)
+        val safe = f.coerceIn(minimumEnd, 1f)
+        _endPosition.value = safe
+        NativeAudioEngine.setParameter(NativeAudioEngine.PARAM_END_POS_STATIC, safe * 100f)
+        if (_playbackPosition.value >= safe) {
+            val restart = _startPosition.value
+            _playbackPosition.value = restart
+            transportSeekRequest = restart
+            NativeAudioEngine.setParameter(NativeAudioEngine.PARAM_POSITION, restart * 100f)
+        }
+    }
+
+    private fun setPlaybackRegion(start: Float, end: Float) {
+        val safeStart = start.coerceIn(0f, 1f - MIN_PLAYBACK_REGION)
+        val safeEnd = end.coerceIn(safeStart + MIN_PLAYBACK_REGION, 1f)
+        _startPosition.value = safeStart
+        _endPosition.value = safeEnd
+        _playbackPosition.value = safeStart
+        transportSeekRequest = safeStart
+        NativeAudioEngine.setParameter(NativeAudioEngine.PARAM_START_POS_STATIC, safeStart * 100f)
+        NativeAudioEngine.setParameter(NativeAudioEngine.PARAM_END_POS_STATIC, safeEnd * 100f)
+        NativeAudioEngine.setParameter(NativeAudioEngine.PARAM_POSITION, safeStart * 100f)
     }
 
     fun setGrainSizeMs(v: Float) {
@@ -1088,12 +1120,53 @@ class GranularViewModel(application: Application) : AndroidViewModel(application
     }
 
     fun setFxParameter(effectId: String, key: String, value: Float) {
-        val effect = _fxEffects.value.firstOrNull { it.id == effectId } ?: return
-        val spec = effect.type.params.firstOrNull { it.key == key } ?: return
+        val effects = _fxEffects.value
+        val slot = effects.indexOfFirst { it.id == effectId }
+        if (slot < 0) return
+        val effect = effects[slot]
+        val paramIndex = effect.type.params.indexOfFirst { it.key == key }
+        if (paramIndex < 0) return
+        val spec = effect.type.params[paramIndex]
         val safe = value.coerceIn(spec.min, spec.max)
-        updateFxEffects(_fxEffects.value.map {
-            if (it.id == effectId) it.copy(params = it.params + (key to safe)) else it
-        })
+        _fxEffects.value = effects.mapIndexed { index, item ->
+            if (index == slot) item.copy(params = item.params + (key to safe)) else item
+        }
+        NativeAudioEngine.setFxSlotParam(slot, paramIndex, safe)
+    }
+
+    /**
+     * Bir slottaki parametreleri tek state güncellemesiyle ve yalnız hedef JNI
+     * atomiklerine yazar. Sürekli gesture/slider akışında tüm rack'i yeniden
+     * senkronize etmek UI ve audio thread üzerinde gereksiz yük oluştururdu.
+     */
+    fun setFxParameters(
+        effectId: String,
+        firstKey: String,
+        firstValue: Float,
+        secondKey: String,
+        secondValue: Float
+    ) {
+        val effects = _fxEffects.value
+        val slot = effects.indexOfFirst { it.id == effectId }
+        if (slot < 0) return
+        val effect = effects[slot]
+        val firstIndex = effect.type.params.indexOfFirst { it.key == firstKey }
+        val secondIndex = effect.type.params.indexOfFirst { it.key == secondKey }
+        if (firstIndex < 0 || secondIndex < 0 || firstIndex == secondIndex) return
+        val firstSpec = effect.type.params[firstIndex]
+        val secondSpec = effect.type.params[secondIndex]
+        val safeFirst = firstValue.coerceIn(firstSpec.min, firstSpec.max)
+        val safeSecond = secondValue.coerceIn(secondSpec.min, secondSpec.max)
+        val updatedParams = effect.params.toMutableMap().apply {
+            this[firstKey] = safeFirst
+            this[secondKey] = safeSecond
+        }
+
+        _fxEffects.value = effects.mapIndexed { index, item ->
+            if (index == slot) item.copy(params = updatedParams) else item
+        }
+        NativeAudioEngine.setFxSlotParam(slot, firstIndex, safeFirst)
+        NativeAudioEngine.setFxSlotParam(slot, secondIndex, safeSecond)
     }
 
     fun setRandomDistribution(distribution: RandomDistribution) {
@@ -1201,6 +1274,10 @@ class GranularViewModel(application: Application) : AndroidViewModel(application
             NativeAudioEngine.PARAM_POSITION,
             _startPosition.value * 100f
         )
+        NativeAudioEngine.setParameter(
+            NativeAudioEngine.PARAM_END_POS_STATIC,
+            _endPosition.value * 100f
+        )
         val ok = NativeAudioEngine.startEngine()
         if (!ok) {
             abandonAudioFocus()
@@ -1233,7 +1310,7 @@ class GranularViewModel(application: Application) : AndroidViewModel(application
 
     /**
      * Transport Coroutine
-     * startPosition'dan 1.0'a (ses sonu) doğru ilerler.
+     * startPosition'dan endPosition'a doğru ilerler.
      * Her adımda:
      *  - _playbackPosition güncellenir (UI cursor)
      *  - C++ motoruna mevcut konum iletilir (grain spawn noktası)
@@ -1261,7 +1338,7 @@ class GranularViewModel(application: Application) : AndroidViewModel(application
                     virtualPos += dtSec / audioDurationSec // Background time always moves
                 }
 
-                if (virtualPos >= 1f) {
+                if (virtualPos >= _endPosition.value) {
                     // Loop: başlangıç noktasına dön
                     virtualPos = _startPosition.value
                 }
@@ -1318,10 +1395,12 @@ class GranularViewModel(application: Application) : AndroidViewModel(application
                 _activeGrains.value = grains
                 val outputFrame = NativeAudioEngine.getOutputAnalysis()
                 if (outputFrame.isNotEmpty()) {
+                    val sampleRate = NativeAudioEngine.getOutputSampleRate().coerceAtLeast(8000)
+                    if (_outputSampleRate.value != sampleRate) _outputSampleRate.value = sampleRate
                     _outputWaveform.value = outputFrame
                     _outputSpectrum.value = SpectrumAnalyzer.analyze(
                         outputFrame,
-                        NativeAudioEngine.getOutputSampleRate()
+                        sampleRate
                     )
                     _outputSpectrumPeaks.value = SpectrumAnalyzer.peaks()
                 }
