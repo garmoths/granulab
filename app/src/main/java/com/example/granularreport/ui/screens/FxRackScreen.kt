@@ -55,7 +55,7 @@ private fun parameterNames(): Map<String, String> {
 /** "LOW PASS" → "Low pass"; short names such as EQ stay as they are. */
 internal fun readableFxName(name: String): String =
     name.lowercase().replaceFirstChar { it.uppercase() }
-        .replace(Regex("\\beq\\b", RegexOption.IGNORE_CASE), "EQ")
+        .replace(Regex("\\b(eq|q)\\b", RegexOption.IGNORE_CASE)) { it.value.uppercase() }
 
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
