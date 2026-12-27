@@ -32,7 +32,6 @@ class MidiController(private val context: Context) {
         private const val STATUS_NOTE_ON = 0x90
         private const val STATUS_NOTE_OFF = 0x80
         private const val STATUS_CC = 0xB0
-        private const val MIDDLE_C = 48 // C3
     }
 
     private var midiManager: MidiManager? = null
@@ -80,26 +79,35 @@ class MidiController(private val context: Context) {
     }
 
     private val midiReceiver = object : MidiReceiver() {
-        override fun onSend(msg: ByteArray, offset: Int, count: Int, timestamp: Long) {
-            if (count < 2) return
-            val status = msg[offset].toInt() and 0xF0
-            val data1 = msg[offset + 1].toInt() and 0x7F
-            val data2 = if (count >= 3) msg[offset + 2].toInt() and 0x7F else 0
+        override fun onSend(msg: ByteArray, offset: Int, count: Int, timestamp: Long) = handleMessages(msg, offset, count)
+    }
 
+    private var runningStatus = 0
+
+    /** One buffer can hold several messages, and a repeated status byte may be left out. */
+    internal fun handleMessages(msg: ByteArray, offset: Int, count: Int) {
+        var i = offset
+        val end = offset + count
+        while (i < end) {
+            val byte = msg[i].toInt() and 0xFF
+            if (byte >= 0xF8) { i++; continue } // clock and other real-time bytes
+            if (byte >= 0xF0) { // SysEx or system message: skip to the next status byte
+                runningStatus = 0
+                i++
+                while (i < end && msg[i].toInt() and 0x80 == 0) i++
+                continue
+            }
+            if (byte >= 0x80) { runningStatus = byte; i++ } else if (runningStatus == 0) { i++; continue }
+            val status = runningStatus and 0xF0
+            val dataBytes = if (status == 0xC0 || status == 0xD0) 1 else 2
+            if (i + dataBytes > end) return
+            val data1 = msg[i].toInt() and 0x7F
+            val data2 = if (dataBytes == 2) msg[i + 1].toInt() and 0x7F else 0
+            i += dataBytes
             when (status) {
-                STATUS_NOTE_ON -> {
-                    if (data2 > 0) {
-                        onNoteOn?.invoke(data1, data2)
-                    } else {
-                        onNoteOff?.invoke(data1)
-                    }
-                }
-                STATUS_NOTE_OFF -> {
-                    onNoteOff?.invoke(data1)
-                }
-                STATUS_CC -> {
-                    handleCc(data1, data2)
-                }
+                STATUS_NOTE_ON -> if (data2 > 0) onNoteOn?.invoke(data1, data2) else onNoteOff?.invoke(data1)
+                STATUS_NOTE_OFF -> onNoteOff?.invoke(data1)
+                STATUS_CC -> handleCc(data1, data2)
             }
         }
     }
@@ -136,15 +144,8 @@ class MidiController(private val context: Context) {
                 val name = deviceInfo.properties.getString(android.media.midi.MidiDeviceInfo.PROPERTY_NAME) ?: "MIDI Device"
                 _connectedDeviceName.value = name
                 // Connect output port (device output = our input)
-                val ports = deviceInfo.ports
-                for (i in ports.indices) {
-                    val portInfo = ports[i]
-                    if (portInfo.type == android.media.midi.MidiDeviceInfo.PortInfo.TYPE_OUTPUT) {
-                        device.openOutputPort(i)?.let { port ->
-                            port.connect(midiReceiver)
-                            Log.d(TAG, "Connected MIDI output port $i")
-                        }
-                    }
+                for (number in outputPortNumbers(deviceInfo.ports)) {
+                    device.openOutputPort(number)?.connect(midiReceiver)
                 }
                 refreshDeviceList()
             }
@@ -249,3 +250,7 @@ class MidiController(private val context: Context) {
         midiManager?.unregisterDeviceCallback(deviceCallback)
     }
 }
+
+/** Port numbers count per direction, so they differ from the index in the port list. */
+internal fun outputPortNumbers(ports: Array<android.media.midi.MidiDeviceInfo.PortInfo>): List<Int> =
+    ports.filter { it.type == android.media.midi.MidiDeviceInfo.PortInfo.TYPE_OUTPUT }.map { it.portNumber }

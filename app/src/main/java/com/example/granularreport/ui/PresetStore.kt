@@ -27,13 +27,33 @@ class PresetStore(context: Context) {
         factorySeedMarker.writeText("1")
     }
 
+    /** Saves under [name]; if a preset already has it, a number is added instead of replacing that preset. */
     fun save(preset: SynthPreset, name: String? = null): PresetEntry {
-        val presetName = sanitizeName(name ?: preset.sourceName.ifBlank { "default" })
-        val targetFile = File(presetDir, "$presetName.json")
+        val targetFile = freeFile(sanitizeName(name ?: preset.sourceName))
         targetFile.writeText(serialize(preset))
         lastPresetFile.writeText(serialize(preset))
-        return PresetEntry(presetName, targetFile.name, targetFile.lastModified())
+        return entryOf(targetFile)
     }
+
+    /** Returns the renamed preset, or null if there is no preset called [oldName]. */
+    fun rename(oldName: String, newName: String): PresetEntry? {
+        val source = File(presetDir, "$oldName.json")
+        val wanted = sanitizeName(newName)
+        if (!source.exists()) return null
+        if (wanted == oldName) return entryOf(source)
+        val target = freeFile(wanted, except = source)
+        return if (source.renameTo(target)) entryOf(target) else null
+    }
+
+    private fun freeFile(name: String, except: File? = null): File {
+        val taken = presetDir.listFiles().orEmpty().filter { it != except }.map { it.name.lowercase(Locale.ROOT) }.toSet()
+        return generateSequence(1) { it + 1 }
+            .map { if (it == 1) "$name.json" else "$name $it.json" }
+            .first { it.lowercase(Locale.ROOT) !in taken }
+            .let { File(presetDir, it) }
+    }
+
+    private fun entryOf(file: File) = PresetEntry(file.nameWithoutExtension, file.name, file.lastModified())
 
     fun load(): SynthPreset? {
         if (!lastPresetFile.exists()) return null
@@ -282,22 +302,12 @@ class PresetStore(context: Context) {
         )
     }
 
-    private fun sanitizeName(value: String): String {
-        // Türkçe ve Unicode karakterleri koruyan, dosya sisteminde güvenli isim üretir
-        val transliterated = value
-            .replace('ç', 'c').replace('Ç', 'C')
-            .replace('ğ', 'g').replace('Ğ', 'G')
-            .replace('ı', 'i').replace('I', 'I')
-            .replace('ö', 'o').replace('Ö', 'O')
-            .replace('ş', 's').replace('Ş', 'S')
-            .replace('ü', 'u').replace('Ü', 'U')
-        val cleaned = transliterated
+    /** Keeps the name as typed; only characters a file name cannot hold are dropped. */
+    private fun sanitizeName(value: String): String =
+        value.replace(Regex("[\\\\/:*?\"<>|\\p{Cntrl}]+"), " ")
+            .replace(Regex("\\s+"), " ")
+            .trim(' ', '.')
+            .take(60)
             .trim()
-            .replace(Regex("[^a-zA-Z0-9 _\\-]+"), "_")
-            .replace(Regex(" +"), "_")
-            .replace(Regex("_+"), "_")
-            .trim('_')
-            .lowercase(Locale.US)
-        return if (cleaned.isBlank()) "preset" else cleaned.take(60)
-    }
+            .ifEmpty { "Preset" }
 }

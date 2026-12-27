@@ -2,36 +2,24 @@ package com.example.granularreport.ui.theme
 
 import androidx.compose.material3.Typography
 import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.Font
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.unit.sp
+import com.example.granularreport.R
 
-val Typography = Typography(
-    displayLarge = TextStyle(
-        fontFamily = FontFamily.Monospace,
-        fontWeight = FontWeight.Bold,
-        fontSize = 30.sp,
-        letterSpacing = (-0.5).sp,
-        color = TextPrimary
-    ),
-    titleLarge = TextStyle(
-        fontFamily = FontFamily.Monospace,
-        fontWeight = FontWeight.SemiBold,
-        fontSize = 20.sp,
-        letterSpacing = 1.sp,
-        color = TextPrimary
-    ),
-    bodyMedium = TextStyle(
-        fontFamily = FontFamily.SansSerif,
-        fontWeight = FontWeight.Normal,
-        fontSize = 14.sp,
-        color = TextSecondary
-    ),
-    labelSmall = TextStyle(
-        fontFamily = FontFamily.Monospace,
-        fontWeight = FontWeight.Medium,
-        fontSize = 10.sp,
-        letterSpacing = 1.sp,
-        color = TextSecondary
-    )
+val AppFont = FontFamily(
+    Font(R.font.national_park_regular, FontWeight.Normal),
+    Font(R.font.national_park_bold, FontWeight.Bold)
 )
+
+private fun TextStyle.app() = copy(fontFamily = AppFont, fontFeatureSettings = "tnum")
+
+val Typography = Typography().run {
+    Typography(
+        displayLarge = displayLarge.app(), displayMedium = displayMedium.app(), displaySmall = displaySmall.app(),
+        headlineLarge = headlineLarge.app(), headlineMedium = headlineMedium.app(), headlineSmall = headlineSmall.app(),
+        titleLarge = titleLarge.app(), titleMedium = titleMedium.app(), titleSmall = titleSmall.app(),
+        bodyLarge = bodyLarge.app(), bodyMedium = bodyMedium.app(), bodySmall = bodySmall.app(),
+        labelLarge = labelLarge.app(), labelMedium = labelMedium.app(), labelSmall = labelSmall.app()
+    )
+}

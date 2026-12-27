@@ -1,5 +1,9 @@
 package com.example.granularreport.ui.screens
 
+import com.example.granularreport.ui.components.DesignTokens
+import com.example.granularreport.ui.components.IconAction
+import com.example.granularreport.ui.components.AppIcons
+import androidx.compose.material3.Icon
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
@@ -43,7 +47,7 @@ fun SettingsScreen(
     Column(
         Modifier
             .fillMaxSize()
-            .background(DeepBlack)
+            .background(Ink)
             .windowInsetsPadding(WindowInsets.safeDrawing)
             .verticalScroll(rememberScrollState())
             .padding(16.dp),
@@ -54,21 +58,12 @@ fun SettingsScreen(
             Modifier.fillMaxWidth().padding(bottom = 12.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            Text(
-                "←",
-                color = NeonCyan,
-                fontSize = 22.sp,
-                modifier = Modifier
-                    .clickable { onBack() }
-                    .padding(end = 12.dp)
-            )
+            IconAction(AppIcons.Back, stringResource(R.string.btn_back), tint = TextPrimary, onClick = onBack)
             Text(
                 stringResource(R.string.settings_title),
-                color = NeonCyanBright,
-                fontFamily = FontFamily.Monospace,
-                fontSize = 14.sp,
+                color = TextPrimary,
+                fontSize = 22.sp,
                 fontWeight = FontWeight.Bold,
-                letterSpacing = 2.sp
             )
         }
 
@@ -99,10 +94,6 @@ fun SettingsScreen(
         // About
         SettingsSection(stringResource(R.string.settings_about)) {
             SettingsInfoItem(
-                label = "Granulab",
-                value = stringResource(R.string.settings_about_desc)
-            )
-            SettingsInfoItem(
                 label = stringResource(R.string.settings_version),
                 value = versionName
             )
@@ -110,50 +101,25 @@ fun SettingsScreen(
 
         Spacer(Modifier.height(8.dp))
 
-        // Help & Tutorial
-        SettingsSection(stringResource(R.string.settings_help)) {
-            SettingsActionItem(
-                label = stringResource(R.string.settings_help),
-                description = stringResource(R.string.settings_help_desc),
-                onClick = onShowOnboarding
-            )
-        }
-
-        Spacer(Modifier.height(8.dp))
-
-        // Feedback
-        SettingsSection(stringResource(R.string.settings_feedback)) {
-            SettingsActionItem(
-                label = stringResource(R.string.settings_feedback),
-                description = stringResource(R.string.settings_feedback_desc),
-                onClick = { sendFeedbackEmail(context) }
-            )
-        }
-
-        Spacer(Modifier.height(8.dp))
-
-        // Privacy Policy
-        SettingsSection(stringResource(R.string.settings_privacy)) {
-            SettingsActionItem(
-                label = stringResource(R.string.settings_privacy),
-                description = "",
-                onClick = { showPrivacyPolicy = true }
-            )
+        SettingsSection(stringResource(R.string.settings_help_section)) {
+            SettingsActionItem(stringResource(R.string.settings_help), stringResource(R.string.settings_help_desc), onShowOnboarding)
+            SettingsActionItem(stringResource(R.string.settings_feedback), stringResource(R.string.settings_feedback_desc)) { sendFeedbackEmail(context) }
+            SettingsActionItem(stringResource(R.string.settings_privacy), "") { showPrivacyPolicy = true }
         }
     }
 
     if (showPrivacyPolicy) {
         AlertDialog(
             onDismissRequest = { showPrivacyPolicy = false },
-            title = { Text(stringResource(R.string.privacy_policy_title), color = NeonCyanBright, fontWeight = FontWeight.Bold) },
+            title = { Text(stringResource(R.string.privacy_policy_title), color = AccentBright, fontWeight = FontWeight.Bold) },
             text = {
                 Column(Modifier.verticalScroll(rememberScrollState())) {
-                    Text(stringResource(R.string.privacy_policy_content), color = TextPrimary, fontSize = 12.sp, lineHeight = 18.sp)
+                    Text(stringResource(R.string.privacy_policy_content), color = TextPrimary, fontSize = 16.sp, lineHeight = 22.sp)
                 }
             },
             confirmButton = {
                 TextButton(onClick = { showPrivacyPolicy = false }) {
-                    Text(stringResource(R.string.privacy_policy_ok), color = NeonCyan)
+                    Text(stringResource(R.string.privacy_policy_ok), color = Accent)
                 }
             },
             containerColor = SurfaceDark,
@@ -165,18 +131,15 @@ fun SettingsScreen(
 @Composable
 private fun SettingsSection(title: String, content: @Composable ColumnScope.() -> Unit) {
     Surface(
-        color = SurfaceDark.copy(alpha = 0.7f),
-        shape = RoundedCornerShape(8.dp),
-        border = androidx.compose.foundation.BorderStroke(1.dp, BorderColor)
+        color = SurfaceDark,
+        shape = RoundedCornerShape(DesignTokens.radiusLarge)
     ) {
-        Column(Modifier.fillMaxWidth().padding(12.dp)) {
+        Column(Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 12.dp)) {
             Text(
-                title.uppercase(),
-                color = NeonCyan,
-                fontFamily = FontFamily.Monospace,
-                fontSize = 9.sp,
+                title,
+                color = TextMuted,
+                fontSize = 14.sp,
                 fontWeight = FontWeight.Bold,
-                letterSpacing = 1.5.sp,
                 modifier = Modifier.padding(bottom = 8.dp)
             )
             content()
@@ -190,19 +153,18 @@ private fun SettingsRadioItem(label: String, selected: Boolean, onClick: () -> U
         Modifier
             .fillMaxWidth()
             .clickable { onClick() }
-            .padding(vertical = 10.dp, horizontal = 4.dp),
+            .padding(vertical = 13.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
         Text(
             label,
-            color = if (selected) NeonCyanBright else TextSecondary,
-            fontFamily = FontFamily.Monospace,
-            fontSize = 12.sp,
+            color = if (selected) AccentBright else TextSecondary,
+            fontSize = 16.sp,
             fontWeight = if (selected) FontWeight.Bold else FontWeight.Normal,
             modifier = Modifier.weight(1f)
         )
         if (selected) {
-            Text("✓", color = NeonCyan, fontWeight = FontWeight.Bold, fontSize = 14.sp)
+            Icon(AppIcons.Check, null, Modifier.size(20.dp), tint = Accent)
         }
     }
 }
@@ -210,16 +172,15 @@ private fun SettingsRadioItem(label: String, selected: Boolean, onClick: () -> U
 @Composable
 private fun SettingsInfoItem(label: String, value: String) {
     Row(
-        Modifier.fillMaxWidth().padding(vertical = 6.dp, horizontal = 4.dp),
+        Modifier.fillMaxWidth().padding(vertical = 8.dp),
         horizontalArrangement = Arrangement.SpaceBetween,
         verticalAlignment = Alignment.CenterVertically
     ) {
-        Text(label, color = TextPrimary, fontFamily = FontFamily.Monospace, fontSize = 12.sp)
+        Text(label, color = TextPrimary, fontSize = 16.sp)
         Text(
             value,
             color = TextMuted,
-            fontFamily = FontFamily.Monospace,
-            fontSize = 11.sp,
+            fontSize = 16.sp,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
             modifier = Modifier.widthIn(max = 200.dp)
@@ -233,21 +194,19 @@ private fun SettingsActionItem(label: String, description: String, onClick: () -
         Modifier
             .fillMaxWidth()
             .clickable { onClick() }
-            .padding(vertical = 10.dp, horizontal = 4.dp)
+            .padding(vertical = 13.dp)
     ) {
         Text(
             label,
             color = TextPrimary,
-            fontFamily = FontFamily.Monospace,
-            fontSize = 12.sp,
+            fontSize = 16.sp,
             fontWeight = FontWeight.Medium
         )
         if (description.isNotBlank()) {
             Text(
                 description,
                 color = TextMuted,
-                fontFamily = FontFamily.Monospace,
-                fontSize = 10.sp
+                fontSize = 14.sp
             )
         }
     }

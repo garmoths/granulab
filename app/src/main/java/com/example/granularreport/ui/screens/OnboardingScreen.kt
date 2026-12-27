@@ -1,5 +1,8 @@
 package com.example.granularreport.ui.screens
 
+import com.example.granularreport.ui.components.AppIcons
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.material3.Icon
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateFloatAsState
@@ -36,16 +39,16 @@ import com.example.granularreport.ui.theme.*
 data class OnboardingPage(
     val titleRes: Int,
     val descRes: Int,
-    val emoji: String
+    val icon: ImageVector
 )
 
 @Composable
 fun OnboardingScreen(onComplete: () -> Unit) {
     val pages = listOf(
-        OnboardingPage(R.string.onboarding_title_1, R.string.onboarding_desc_1, "≋"),
-        OnboardingPage(R.string.onboarding_title_2, R.string.onboarding_desc_2, "♫"),
-        OnboardingPage(R.string.onboarding_title_3, R.string.onboarding_desc_3, "◌"),
-        OnboardingPage(R.string.onboarding_title_4, R.string.onboarding_desc_4, "▶")
+        OnboardingPage(R.string.onboarding_title_1, R.string.onboarding_desc_1, AppIcons.Wave),
+        OnboardingPage(R.string.onboarding_title_2, R.string.onboarding_desc_2, AppIcons.Library),
+        OnboardingPage(R.string.onboarding_title_3, R.string.onboarding_desc_3, AppIcons.Grains),
+        OnboardingPage(R.string.onboarding_title_4, R.string.onboarding_desc_4, AppIcons.Play)
     )
 
     var currentPage by remember { mutableIntStateOf(0) }
@@ -54,7 +57,7 @@ fun OnboardingScreen(onComplete: () -> Unit) {
     Box(
         modifier = Modifier
             .fillMaxSize()
-            .background(DeepBlack)
+            .background(Ink)
             .windowInsetsPadding(WindowInsets.safeDrawing)
     ) {
         Column(
@@ -70,25 +73,13 @@ fun OnboardingScreen(onComplete: () -> Unit) {
                         Text(
                             stringResource(R.string.onboarding_skip),
                             color = TextMuted,
-                            fontFamily = FontFamily.Monospace,
-                            fontSize = 12.sp,
-                            letterSpacing = 1.sp
+                            fontSize = 16.sp,
                         )
                     }
                 }
             }
 
             Spacer(Modifier.weight(0.15f))
-
-            // Logo
-            Image(
-                painter = painterResource(R.drawable.splash_icon),
-                contentDescription = null,
-                modifier = Modifier.size(72.dp),
-                contentScale = ContentScale.Fit
-            )
-
-            Spacer(Modifier.height(24.dp))
 
             // Animated page content
             AnimatedContent(
@@ -105,22 +96,16 @@ fun OnboardingScreen(onComplete: () -> Unit) {
                     modifier = Modifier.fillMaxWidth()
                 ) {
                     // Large icon/emoji for the page
-                    Text(
-                        pages[page].emoji,
-                        fontSize = 56.sp,
-                        color = NeonCyan
-                    )
+                    Icon(pages[page].icon, null, Modifier.size(64.dp), tint = Accent)
 
                     Spacer(Modifier.height(32.dp))
 
                     Text(
                         stringResource(pages[page].titleRes),
-                        color = NeonCyanBright,
-                        fontSize = 22.sp,
+                        color = TextPrimary,
+                        fontSize = 26.sp,
                         fontWeight = FontWeight.Bold,
-                        fontFamily = FontFamily.Monospace,
                         textAlign = TextAlign.Center,
-                        letterSpacing = 0.5.sp
                     )
 
                     Spacer(Modifier.height(16.dp))
@@ -128,9 +113,9 @@ fun OnboardingScreen(onComplete: () -> Unit) {
                     Text(
                         stringResource(pages[page].descRes),
                         color = TextSecondary,
-                        fontSize = 15.sp,
+                        fontSize = 17.sp,
                         textAlign = TextAlign.Center,
-                        lineHeight = 22.sp
+                        lineHeight = 25.sp
                     )
                 }
             }
@@ -154,7 +139,7 @@ fun OnboardingScreen(onComplete: () -> Unit) {
                             .size(if (isActive) 10.dp else 7.dp)
                             .alpha(alpha)
                             .clip(CircleShape)
-                            .background(if (isActive) NeonCyan else TextMuted)
+                            .background(if (isActive) Accent else TextMuted)
                     )
                 }
             }
@@ -169,19 +154,17 @@ fun OnboardingScreen(onComplete: () -> Unit) {
                 modifier = Modifier
                     .fillMaxWidth()
                     .height(52.dp),
-                shape = RoundedCornerShape(12.dp),
+                shape = RoundedCornerShape(14.dp),
                 colors = ButtonDefaults.buttonColors(
-                    containerColor = NeonCyan,
-                    contentColor = DeepBlack
+                    containerColor = Accent,
+                    contentColor = OnAccent
                 )
             ) {
                 Text(
                     if (isLastPage) stringResource(R.string.onboarding_start)
                     else stringResource(R.string.onboarding_next),
-                    fontFamily = FontFamily.Monospace,
-                    fontSize = 14.sp,
+                    fontSize = 16.sp,
                     fontWeight = FontWeight.Bold,
-                    letterSpacing = 1.5.sp
                 )
             }
 

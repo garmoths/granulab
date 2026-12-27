@@ -7,11 +7,10 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.pointer.pointerInput
 import com.example.granularreport.ui.theme.BorderColor
-import com.example.granularreport.ui.theme.NeonCyan
-import com.example.granularreport.ui.theme.NeonCyan
+import com.example.granularreport.ui.theme.Accent
+import androidx.compose.ui.unit.dp
 
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalHapticFeedback
@@ -26,12 +25,14 @@ fun XyPadCanvas(
     val haptic = LocalHapticFeedback.current
     var lastHapticTime by remember { mutableLongStateOf(0L) }
 
+    val currentOnValueChange by rememberUpdatedState(onValueChange)
+
     Canvas(
         modifier = modifier
             .fillMaxSize()
-            .pointerInput(xValue, yValue) {
+            .pointerInput(Unit) {
                 detectTapGestures { position ->
-                    onValueChange(
+                    currentOnValueChange(
                         (position.x / size.width).coerceIn(0f, 1f),
                         1f - (position.y / size.height).coerceIn(0f, 1f)
                     )
@@ -40,7 +41,7 @@ fun XyPadCanvas(
             .pointerInput(Unit) {
                 detectDragGestures(
                     onDragStart = { position ->
-                        onValueChange(
+                        currentOnValueChange(
                             (position.x / size.width).coerceIn(0f, 1f),
                             1f - (position.y / size.height).coerceIn(0f, 1f)
                         )
@@ -57,7 +58,7 @@ fun XyPadCanvas(
                         lastHapticTime = now
                     }
 
-                    onValueChange(newX, newY)
+                    currentOnValueChange(newX, newY)
                 }
             }
     ) {
@@ -81,10 +82,10 @@ fun XyPadCanvas(
         val px = xValue * w
         val py = h - (yValue * h) // UI'da Y aşağı artar, müzikte yukarı artar
 
-        // Parlayan (Glow) nokta
-        drawCircle(color = NeonCyan.copy(alpha = 0.2f), radius = 24f, center = Offset(px, py))
-        drawCircle(color = NeonCyan.copy(alpha = 0.4f), radius = 16f, center = Offset(px, py))
-        drawCircle(color = NeonCyan, radius = 6f, center = Offset(px, py))
-        drawCircle(color = Color.White, radius = 2f, center = Offset(px, py))
+        // Crosshair and a thumb big enough to see around a finger
+        drawLine(Accent.copy(alpha = .45f), Offset(px, 0f), Offset(px, h), 1.dp.toPx())
+        drawLine(Accent.copy(alpha = .45f), Offset(0f, py), Offset(w, py), 1.dp.toPx())
+        drawCircle(Accent.copy(alpha = .18f), radius = 30.dp.toPx(), center = Offset(px, py))
+        drawCircle(Accent, radius = 12.dp.toPx(), center = Offset(px, py))
     }
 }

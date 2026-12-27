@@ -12,9 +12,12 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.foundation.gestures.detectDragGestures
 import com.example.granularreport.ui.theme.BorderColor
-import com.example.granularreport.ui.theme.NeonCyan
-import com.example.granularreport.ui.theme.NeonCyanBright
-import com.example.granularreport.ui.theme.NeonPink
+import com.example.granularreport.ui.theme.Accent
+import com.example.granularreport.ui.theme.AccentBright
+import com.example.granularreport.ui.theme.Ink
+import com.example.granularreport.ui.theme.VoiceColors
+import androidx.compose.ui.unit.dp
+import com.example.granularreport.ui.theme.TextPrimary
 import kotlin.math.PI
 import kotlin.math.cos
 import kotlin.math.ln
@@ -189,8 +192,8 @@ fun EqCurveCanvas(
                 val x = index * (barWidth + gap) + barWidth / 2f
                 val color = when {
                     !analyzerActive -> BorderColor.copy(alpha = .16f)
-                    energy > .86f -> NeonPink.copy(alpha = .38f)
-                    else -> NeonCyan.copy(alpha = .10f + energy * .30f)
+                    energy > .86f -> TextPrimary.copy(alpha = .38f)
+                    else -> Accent.copy(alpha = .10f + energy * .30f)
                 }
                 drawLine(color, Offset(x, h), Offset(x, h * (1f - energy)), barWidth)
             }
@@ -199,7 +202,7 @@ fun EqCurveCanvas(
                 val x0 = index * (barWidth + gap)
                 val y = h * (1f - peak)
                 drawLine(
-                    if (analyzerActive) NeonCyanBright.copy(alpha = .38f) else BorderColor.copy(alpha = .18f),
+                    if (analyzerActive) AccentBright.copy(alpha = .38f) else BorderColor.copy(alpha = .18f),
                     Offset(x0, y),
                     Offset(x0 + barWidth, y),
                     1.2f
@@ -211,19 +214,19 @@ fun EqCurveCanvas(
         for (line in 0..4) {
             val gy = h * line / 4f
             drawLine(
-                color = if (line == 2) BorderColor.copy(alpha = .5f) else BorderColor.copy(alpha = .2f),
+                color = if (line == 2) BorderColor.copy(alpha = .5f) else BorderColor.copy(alpha = .55f),
                 start = Offset(0f, gy),
                 end = Offset(w, gy),
-                strokeWidth = if (line == 2) 1f else 0.5f
+                strokeWidth = if (line == 2) 1f else 1f
             )
         }
         // Dikey ızgara (log frekans: 100, 1k, 10k)
         for (t in listOf(0.25f, 0.5f, 0.75f)) {
             drawLine(
-                color = BorderColor.copy(alpha = .2f),
+                color = BorderColor.copy(alpha = .55f),
                 start = Offset(w * t, 0f),
                 end = Offset(w * t, h),
-                strokeWidth = 0.5f
+                strokeWidth = 1f
             )
         }
 
@@ -243,18 +246,17 @@ fun EqCurveCanvas(
             val y = h * (0.5f - (db / dbRange) * 0.5f)
             if (i == 0) path.moveTo(x, y) else path.lineTo(x, y)
         }
-        drawPath(path, NeonCyan.copy(alpha = .9f), style = Stroke(width = 2.2f))
+        drawPath(path, Accent.copy(alpha = .9f), style = Stroke(width = 2.dp.toPx()))
 
         val nodes = listOf(
-            Triple(lowFreq, lowGain, Color(0xFFFFC66B)),
-            Triple(midFreq, midGain, NeonCyanBright),
-            Triple(highFreq, highGain, NeonPink)
+            Triple(lowFreq, lowGain, VoiceColors[1]),
+            Triple(midFreq, midGain, Accent),
+            Triple(highFreq, highGain, TextPrimary)
         )
         nodes.forEach { (frequency, gain, color) ->
             val center = Offset(freqToUnit(frequency) * w, gainToUnit(gain) * h)
-            drawCircle(Color.Black.copy(alpha = .65f), radius = 10f, center = center)
-            drawCircle(color.copy(alpha = .95f), radius = 7f, center = center)
-            drawCircle(color.copy(alpha = .85f), radius = 11f, center = center, style = Stroke(width = 1.5f))
+            drawCircle(Ink, radius = 9.dp.toPx(), center = center)
+            drawCircle(color, radius = 7.dp.toPx(), center = center)
         }
     }
 }

@@ -1,7 +1,9 @@
 package com.example.granularreport.ui.navigation
 
 import android.content.Context
+import androidx.activity.compose.BackHandler
 import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.platform.LocalContext
 import com.example.granularreport.ui.GranularViewModel
 import com.example.granularreport.ui.screens.MainSynthScreen
@@ -23,7 +25,7 @@ fun AppNavigation(
 ) {
     val context = LocalContext.current
     val prefs = remember { context.getSharedPreferences(PREFS_ONBOARDING, Context.MODE_PRIVATE) }
-    var currentScreen by remember {
+    var currentScreen by rememberSaveable {
         mutableStateOf(
             if (!prefs.getBoolean(KEY_ONBOARDING_DONE, false)) AppScreen.ONBOARDING
             else AppScreen.MAIN
@@ -56,6 +58,7 @@ fun AppNavigation(
             )
         }
         AppScreen.SETTINGS -> {
+            BackHandler { currentScreen = AppScreen.MAIN }
             SettingsScreen(
                 onShowOnboarding = {
                     prefs.edit().putBoolean(KEY_ONBOARDING_DONE, false).apply()

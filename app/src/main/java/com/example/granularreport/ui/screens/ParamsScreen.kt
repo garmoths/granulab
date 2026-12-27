@@ -1,5 +1,11 @@
 package com.example.granularreport.ui.screens
 
+import com.example.granularreport.ui.components.SectionTitle
+import com.example.granularreport.ui.components.Segmented
+import com.example.granularreport.ui.components.AppIcons
+import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.material3.Icon
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -88,12 +94,12 @@ import com.example.granularreport.ui.components.EnvelopeEditorCanvas
 import com.example.granularreport.ui.components.EnvelopePoint
 import com.example.granularreport.ui.components.EnvelopePresets
 import com.example.granularreport.ui.theme.BorderColor
-import com.example.granularreport.ui.theme.DeepBlack
+import com.example.granularreport.ui.theme.Ink
 import com.example.granularreport.ui.theme.ErrorRed
-import com.example.granularreport.ui.theme.NeonCyan
-import com.example.granularreport.ui.theme.NeonCyanBright
-import com.example.granularreport.ui.theme.NeonPink
-import com.example.granularreport.ui.theme.NeonPurple
+import com.example.granularreport.ui.theme.Accent
+import com.example.granularreport.ui.theme.AccentBright
+import com.example.granularreport.ui.theme.TextPrimary
+import com.example.granularreport.ui.theme.AccentBright
 import com.example.granularreport.ui.theme.SurfaceDark
 import com.example.granularreport.ui.theme.SurfaceLight
 import com.example.granularreport.ui.theme.SurfaceMid
@@ -103,7 +109,7 @@ import com.example.granularreport.ui.theme.TextSecondary
 
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
-fun ParamsScreen(viewModel: GranularViewModel, onImportSample: () -> Unit = {}) {
+fun ParamsScreen(viewModel: GranularViewModel) {
     val grainSize by viewModel.grainSizeMs.collectAsState()
     val density by viewModel.density.collectAsState()
     val maxGrains by viewModel.maxGrains.collectAsState()
@@ -143,48 +149,42 @@ fun ParamsScreen(viewModel: GranularViewModel, onImportSample: () -> Unit = {}) 
     val macroValues by viewModel.macroValues.collectAsState()
     val macroBindings by viewModel.macroBindings.collectAsState()
 
-    val pageTitles = listOf(
-        stringResource(R.string.section_grain),
-        stringResource(R.string.section_tone_space),
-        stringResource(R.string.section_pitch_envelope),
-        stringResource(R.string.section_tempo_sync),
-        stringResource(R.string.section_amp_output),
-        stringResource(R.string.section_lfo),
-        stringResource(R.string.section_voices),
-        stringResource(R.string.section_macros),
-        stringResource(R.string.section_midi)
+    val grainWindowLabels = listOf(
+        stringResource(R.string.window_hann),
+        stringResource(R.string.window_gaussian),
+        stringResource(R.string.window_triangle),
+        stringResource(R.string.window_tukey),
+        stringResource(R.string.window_custom)
     )
-    val pagerState = rememberPagerState(pageCount = { pageTitles.size })
-    val scope = rememberCoroutineScope()
+    var group by rememberSaveable { mutableIntStateOf(0) }
+    val groups = listOf(
+        stringResource(R.string.group_grain),
+        stringResource(R.string.group_tone),
+        stringResource(R.string.group_motion),
+        stringResource(R.string.group_control)
+    )
 
-    Column(Modifier.fillMaxSize().background(DeepBlack.copy(alpha = .72f))) {
-        SectionTabRow(
-            titles = pageTitles,
-            selected = pagerState.currentPage,
-            onSelect = { scope.launch { pagerState.animateScrollToPage(it) } }
-        )
-        HorizontalPager(
-            state = pagerState,
-            modifier = Modifier.fillMaxWidth().weight(1f),
-            verticalAlignment = Alignment.Top,
-            beyondBoundsPageCount = 1
-        ) { page ->
-            when (page) {
+    Column(Modifier.fillMaxSize()) {
+        Segmented(groups, group, Modifier.padding(horizontal = 12.dp, vertical = 10.dp), role = Role.Tab) { group = it }
+        key(group) {
+            when (group) {
             0 -> ParamPage {
-                ParameterSlider(stringResource(R.string.param_grain_size), grainSize, 10f..2000f, { "${it.toInt()} ms" }, viewModel::setGrainSizeMs)
-                ParameterSlider(stringResource(R.string.param_density), density, .5f..80f, { "%.1f Hz".format(it) }, viewModel::setDensity)
+                ParameterSlider(stringResource(R.string.param_grain_size), grainSize, 10f..2000f, { "${it.toInt()} ms" }, viewModel::setGrainSizeMs, logarithmic = true)
+                ParameterSlider(stringResource(R.string.param_density), density, .5f..80f, { "%.1f Hz".format(it) }, viewModel::setDensity, logarithmic = true)
+                ParameterSlider(stringResource(R.string.param_pitch), pitch, -24f..24f, { "%.1f st".format(it) }, viewModel::setPitch)
+                ParameterSlider(stringResource(R.string.param_spray), spray, 0f..10f, { "${(it * 10).toInt()}%" }, viewModel::setSpray)
+                ParameterSlider(stringResource(R.string.param_position_random), random, 0f..10f, { "${(it * 10).toInt()}%" }, viewModel::setRandom)
+                SectionTitle(stringResource(R.string.section_grain_shape))
                 ParameterSlider(stringResource(R.string.param_max_grains), maxGrains, 1f..128f, { it.toInt().toString() }, viewModel::setMaxGrains, steps = 126)
                 ParameterSlider(stringResource(R.string.param_wave_spacing), spacing, -300f..300f, { "${it.toInt()}%" }, viewModel::setWaveSpacing)
                 ChoiceRow(
-                    GrainWindow.values().map { it.label },
-                    GrainWindow.values().indexOf(grainWindow),
-                    fontSize = 9
-                ) {
+                    grainWindowLabels,
+                    GrainWindow.values().indexOf(grainWindow)) {
                     viewModel.setGrainWindow(GrainWindow.values()[it])
                 }
                 // Custom envelope editor when CUSTOM is selected
                 if (grainWindow == GrainWindow.CUSTOM) {
-                    Text(stringResource(R.string.custom_envelope_shape), color = NeonCyan, fontFamily = FontFamily.Monospace, fontSize = 9.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.sp)
+                    Text(stringResource(R.string.custom_envelope_shape), color = Accent, fontSize = 14.sp, fontWeight = FontWeight.Bold,)
                     // Preset template row
                     Row(
                         modifier = Modifier
@@ -193,33 +193,32 @@ fun ParamsScreen(viewModel: GranularViewModel, onImportSample: () -> Unit = {}) 
                         horizontalArrangement = Arrangement.spacedBy(4.dp)
                     ) {
                         val envPresets = listOf(
-                            "TRI" to EnvelopePresets.TRIANGLE,
+                            stringResource(R.string.env_triangle) to EnvelopePresets.TRIANGLE,
                             "ADSR" to EnvelopePresets.ADSR,
-                            "PLUCK" to EnvelopePresets.PLUCK,
-                            "SWELL" to EnvelopePresets.SWELL,
-                            "GATE" to EnvelopePresets.GATE,
-                            "R.UP" to EnvelopePresets.RAMP_UP,
-                            "R.DN" to EnvelopePresets.RAMP_DOWN
+                            stringResource(R.string.env_pluck) to EnvelopePresets.PLUCK,
+                            stringResource(R.string.env_swell) to EnvelopePresets.SWELL,
+                            stringResource(R.string.env_gate) to EnvelopePresets.GATE,
+                            stringResource(R.string.env_ramp_up) to EnvelopePresets.RAMP_UP,
+                            stringResource(R.string.env_ramp_down) to EnvelopePresets.RAMP_DOWN
                         )
                         for ((label, preset) in envPresets) {
                             Text(
                                 text = label,
-                                color = if (customWindowPoints == preset) NeonCyan else TextMuted,
-                                fontFamily = FontFamily.Monospace,
-                                fontSize = 8.sp,
+                                color = if (customWindowPoints == preset) Accent else TextMuted,
+                                fontSize = 14.sp,
                                 fontWeight = FontWeight.Bold,
                                 modifier = Modifier
                                     .background(
-                                        if (customWindowPoints == preset) NeonCyan.copy(alpha = 0.15f)
+                                        if (customWindowPoints == preset) Accent.copy(alpha = 0.15f)
                                         else SurfaceMid.copy(alpha = 0.4f),
                                         RoundedCornerShape(DesignTokens.radiusSmall)
                                     )
                                     .clickable { viewModel.setCustomWindowPoints(preset) }
-                                    .padding(horizontal = 6.dp, vertical = 3.dp)
+                                    .padding(horizontal = 14.dp, vertical = 14.dp)
                             )
                         }
                     }
-                    Text(stringResource(R.string.custom_env_hint), color = TextMuted, fontFamily = FontFamily.Monospace, fontSize = 8.sp)
+                    Text(stringResource(R.string.custom_env_hint), color = TextMuted, fontSize = 14.sp)
                     Box(
                         modifier = Modifier
                             .fillMaxWidth()
@@ -234,7 +233,7 @@ fun ParamsScreen(viewModel: GranularViewModel, onImportSample: () -> Unit = {}) 
                         )
                     }
                 }
-                Text(stringResource(R.string.random_distribution), color = TextMuted, fontFamily = FontFamily.Monospace, fontSize = 8.sp)
+                Text(stringResource(R.string.random_distribution), color = TextMuted, fontSize = 14.sp)
                 ChoiceRow(
                     RandomDistribution.values().map { if (it == RandomDistribution.UNIFORM) stringResource(R.string.dist_uniform) else stringResource(R.string.dist_gaussian) },
                     RandomDistribution.values().indexOf(randomDistribution)
@@ -245,21 +244,37 @@ fun ParamsScreen(viewModel: GranularViewModel, onImportSample: () -> Unit = {}) 
                 ParameterSlider(stringResource(R.string.param_stereo_spread), stereoSpread, 0f..1f, { "${(it * 100).toInt()}%" }, viewModel::setStereoSpread)
                 ParameterSlider(stringResource(R.string.param_grain_jitter), durationJitter, 0f..0.5f, { "${(it * 100).toInt()}%" }, viewModel::setDurationJitter)
                 ChoiceRow(listOf(stringResource(R.string.mode_scan), stringResource(R.string.mode_freeze)), if (isHeld) 1 else 0) { viewModel.setHeld(it == 1) }
+            
             }
             1 -> ParamPage {
+                ParameterSlider(stringResource(R.string.param_volume), volume, 0f..1f, { "${(it * 100).toInt()}%" }, viewModel::setVolume)
                 val panCenterLabel = stringResource(R.string.pan_center)
-                ParameterSlider(stringResource(R.string.param_pitch), pitch, -24f..24f, { "%.1f st".format(it) }, viewModel::setPitch)
-                ParameterSlider(stringResource(R.string.param_spray), spray, 0f..10f, { "${(it * 10).toInt()}%" }, viewModel::setSpray)
-                ParameterSlider(stringResource(R.string.param_position_random), random, 0f..10f, { "${(it * 10).toInt()}%" }, viewModel::setRandom)
                 ParameterSlider(stringResource(R.string.param_pan), pan, -1f..1f, { v -> if (v < -.03f) "L ${(v * -100).toInt()}" else if (v > .03f) "R ${(v * 100).toInt()}" else panCenterLabel }, viewModel::setPan)
                 ParameterSlider(stringResource(R.string.param_waveguide), resonance, 0f..1f, { "${(it * 100).toInt()}%" }, viewModel::setWaveguideResonance)
-            }
-            2 -> ParamPage {
-                Text(stringResource(R.string.pitch_env_desc), color = TextMuted, fontFamily = FontFamily.Monospace, fontSize = 8.sp)
+            
+                SectionTitle(stringResource(R.string.section_amp_output), hint = stringResource(R.string.amp_env_desc))
+
+                EnvelopeSlider(stringResource(R.string.param_attack), attack, viewModel::setAttack)
+                EnvelopeSlider(stringResource(R.string.param_release), release, viewModel::setRelease)
+                ParameterSlider(stringResource(R.string.param_playheads), playheads, 1f..4f, { "${it.toInt()}x" }, viewModel::setPlayheadsPerVoice, steps = 2)
+            
+                SectionTitle(stringResource(R.string.section_pitch_envelope), hint = stringResource(R.string.pitch_env_desc))
+
                 ParameterSlider(stringResource(R.string.param_env_amount), pitchEnvAmount, 0f..24f, { "%.1f st".format(it) }, viewModel::setPitchEnvAmount)
                 ParameterSlider(stringResource(R.string.param_env_decay), pitchEnvDecayMs, 1f..500f, { "${it.toInt()} ms" }, viewModel::setPitchEnvDecayMs)
+            
             }
-            3 -> ParamPage {
+            2 -> ParamPage {
+                SectionTitle(stringResource(R.string.section_lfo))
+                ParameterSlider(stringResource(R.string.param_depth), lfoDepth, 0f..1f, { "${(it * 100).toInt()}%" }, viewModel::setLfoDepth)
+                ParameterSlider(stringResource(R.string.param_speed), lfoSpeed, .01f..10f, { "%.2f Hz".format(it) }, viewModel::setLfoSpeed, logarithmic = true)
+                ChoiceRow(
+                    options = listOf(stringResource(R.string.lfo_target_spacing), stringResource(R.string.lfo_target_pitch), stringResource(R.string.lfo_target_size)),
+                    selected = lfoTarget.toInt(),
+                    onSelected = { viewModel.setLfoTarget(it.toFloat()) }
+                )
+            
+                SectionTitle(stringResource(R.string.section_tempo_sync))
                 ChoiceRow(listOf(stringResource(R.string.mode_free), stringResource(R.string.mode_sync)), if (tempoSyncEnabled) 1 else 0) {
                     viewModel.setTempoSyncEnabled(it == 1)
                 }
@@ -269,40 +284,26 @@ fun ParamsScreen(viewModel: GranularViewModel, onImportSample: () -> Unit = {}) 
                     val subdivLabels = listOf("1/4", "1/8", "1/16", "1/32", "1/4T", "1/8T", "1/16T")
                     val subdivRow1 = subdivLabels.subList(0, 4)
                     val subdivRow2 = subdivLabels.subList(4, 7)
-                    ChoiceRow(subdivRow1, subdivRow1.indexOf(subdivLabels[tempoSubdivision.toInt()]).takeIf { tempoSubdivision.toInt() < 4 } ?: -1, fontSize = 9) {
+                    ChoiceRow(subdivRow1, subdivRow1.indexOf(subdivLabels[tempoSubdivision.toInt()]).takeIf { tempoSubdivision.toInt() < 4 } ?: -1) {
                         viewModel.setTempoSubdivision(it.toFloat())
                     }
-                    ChoiceRow(subdivRow2, (tempoSubdivision.toInt() - 4).takeIf { tempoSubdivision.toInt() >= 4 } ?: -1, fontSize = 9) {
+                    ChoiceRow(subdivRow2, (tempoSubdivision.toInt() - 4).takeIf { tempoSubdivision.toInt() >= 4 } ?: -1) {
                         viewModel.setTempoSubdivision((it + 4).toFloat())
                     }
                     ParameterSlider(stringResource(R.string.param_tempo_humanize), tempoHumanize, 0f..1f, { "${(it * 100).toInt()}%" }, viewModel::setTempoHumanize)
                     ParameterSlider(stringResource(R.string.param_tempo_swing), tempoSwing, 0f..1f, { "${(it * 100).toInt()}%" }, viewModel::setTempoSwing)
                 }
+            
             }
-            4 -> ParamPage {
-                Text(stringResource(R.string.amp_env_desc), color = TextMuted, fontFamily = FontFamily.Monospace, fontSize = 8.sp)
-                EnvelopeSlider(stringResource(R.string.param_attack), attack, viewModel::setAttack)
-                EnvelopeSlider(stringResource(R.string.param_release), release, viewModel::setRelease)
-                ParameterSlider(stringResource(R.string.param_volume), volume, 0f..1f, { "${(it * 100).toInt()}%" }, viewModel::setVolume)
-                ParameterSlider(stringResource(R.string.param_playheads), playheads, 1f..4f, { "${it.toInt()}x" }, viewModel::setPlayheadsPerVoice, steps = 2)
-            }
-            5 -> ParamPage {
-                ParameterSlider(stringResource(R.string.param_depth), lfoDepth, 0f..1f, { "${(it * 100).toInt()}%" }, viewModel::setLfoDepth)
-                ParameterSlider(stringResource(R.string.param_speed), lfoSpeed, .01f..10f, { "%.2f Hz".format(it) }, viewModel::setLfoSpeed)
-                ChoiceRow(
-                    options = listOf(stringResource(R.string.lfo_target_spacing), stringResource(R.string.lfo_target_pitch), stringResource(R.string.lfo_target_size)),
-                    selected = lfoTarget.toInt(),
-                    onSelected = { viewModel.setLfoTarget(it.toFloat()) }
-                )
-            }
-            6 -> ParamPage {
-                ChoiceRow(VoiceMode.values().map { it.label }, VoiceMode.values().indexOf(voiceMode)) {
+            else -> ParamPage {
+                SectionTitle(stringResource(R.string.section_voices))
+                ChoiceRow(listOf(stringResource(R.string.voice_mode_single), stringResource(R.string.voice_mode_dual), stringResource(R.string.voice_mode_quad)), VoiceMode.values().indexOf(voiceMode)) {
                     viewModel.setVoiceMode(VoiceMode.values()[it])
                 }
                 lanes.forEach { lane -> VoiceRow(lane, viewModel) }
-            }
-            7 -> ParamPage {
-                Text(stringResource(R.string.macros_desc), color = TextMuted, fontFamily = FontFamily.Monospace, fontSize = 8.sp)
+            
+                SectionTitle(stringResource(R.string.section_macros), hint = stringResource(R.string.macros_desc))
+
                 val paramOptions = listOf(
                     stringResource(R.string.macro_grain_size) to Triple(NativeAudioEngine.PARAM_GRAIN_SIZE, 10f, 2000f),
                     stringResource(R.string.macro_density) to Triple(NativeAudioEngine.PARAM_DENSITY, 0.5f, 80f),
@@ -318,35 +319,32 @@ fun ParamsScreen(viewModel: GranularViewModel, onImportSample: () -> Unit = {}) 
                     stringResource(R.string.macro_wave_spacing) to Triple(NativeAudioEngine.PARAM_WAVE_SPACING, -300f, 300f)
                 )
                 for (m in 0 until 4) {
-                    Column(Modifier.fillMaxWidth().padding(vertical = 4.dp)) {
-                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                            Text(stringResource(R.string.macro_n, m + 1), color = NeonCyan, fontFamily = FontFamily.Monospace, fontSize = 10.sp, fontWeight = FontWeight.Bold)
-                            Text("${(macroValues[m] * 100).toInt()}%", color = NeonCyanBright, fontFamily = FontFamily.Monospace, fontSize = 11.sp, fontWeight = FontWeight.Bold)
-                        }
-                        Slider(
+                    Column(Modifier.fillMaxWidth().padding(vertical = 4.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                        AudioSlider(
+                            label = stringResource(R.string.macro_n, m + 1),
                             value = macroValues[m],
-                            onValueChange = { viewModel.setMacroValue(m, it) },
-                            valueRange = 0f..1f,
-                            colors = SliderDefaults.colors(thumbColor = NeonPink, activeTrackColor = NeonCyan, inactiveTrackColor = SurfaceLight)
+                            range = 0f..1f,
+                            formatter = { "${(it * 100).toInt()}%" },
+                            onChange = { viewModel.setMacroValue(m, it) }
                         )
                         // Show bound parameters as tags
                         if (macroBindings[m].isNotEmpty()) {
                             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                                 macroBindings[m].forEach { binding ->
                                     Surface(
-                                        color = NeonCyan.copy(alpha = 0.1f),
+                                        color = Accent.copy(alpha = 0.1f),
                                         shape = RoundedCornerShape(DesignTokens.radiusSmall),
                                         border = BorderStroke(1.dp, BorderColor)
                                     ) {
                                         Row(
-                                            Modifier.padding(horizontal = 6.dp, vertical = 3.dp).clickable {
+                                            Modifier.clickable {
                                                 viewModel.removeMacroBinding(m, binding.paramId)
-                                            },
+                                            }.padding(horizontal = 12.dp, vertical = 12.dp),
                                             verticalAlignment = Alignment.CenterVertically
                                         ) {
-                                            Text(binding.paramName, color = TextSecondary, fontFamily = FontFamily.Monospace, fontSize = 8.sp)
+                                            Text(binding.paramName, color = TextSecondary, fontSize = 14.sp)
                                             Spacer(Modifier.width(4.dp))
-                                            Text(stringResource(R.string.remove_binding), color = ErrorRed, fontSize = 10.sp, fontWeight = FontWeight.Bold)
+                                            Text(stringResource(R.string.remove_binding), color = ErrorRed, fontSize = 15.sp, fontWeight = FontWeight.Bold)
                                         }
                                     }
                                 }
@@ -365,20 +363,20 @@ fun ParamsScreen(viewModel: GranularViewModel, onImportSample: () -> Unit = {}) 
                                         expanded = false
                                     }.padding(vertical = 2.dp),
                                     color = SurfaceMid,
-                                    shape = RoundedCornerShape(2.dp)
+                                    shape = RoundedCornerShape(DesignTokens.radiusSmall)
                                 ) {
-                                    Text(option.first, color = TextPrimary, fontFamily = FontFamily.Monospace, fontSize = 10.sp, modifier = Modifier.padding(8.dp))
+                                    Text(option.first, color = TextPrimary, fontSize = 15.sp, modifier = Modifier.padding(horizontal = 14.dp, vertical = 13.dp))
                                 }
                             }
                         }
                     }
                 }
-            }
-            8 -> ParamPage {
-                Text(stringResource(R.string.midi_desc), color = TextMuted, fontFamily = FontFamily.Monospace, fontSize = 8.sp)
+            
+                SectionTitle(stringResource(R.string.section_midi), hint = stringResource(R.string.midi_desc))
+
                 // Device selector
                 if (midiDevices.isNotEmpty()) {
-                    Text(stringResource(R.string.midi_device), color = TextSecondary, fontFamily = FontFamily.Monospace, fontSize = 10.sp, fontWeight = FontWeight.Medium)
+                    Text(stringResource(R.string.midi_device), color = TextSecondary, fontSize = 15.sp, fontWeight = FontWeight.Medium)
                     midiDevices.forEach { device ->
                         Row(
                             Modifier.fillMaxWidth().padding(vertical = 2.dp),
@@ -387,8 +385,8 @@ fun ParamsScreen(viewModel: GranularViewModel, onImportSample: () -> Unit = {}) 
                         ) {
                             Text(
                                 device.name,
-                                color = if (device.isConnected) NeonCyanBright else TextSecondary,
-                                fontSize = 11.sp,
+                                color = if (device.isConnected) AccentBright else TextSecondary,
+                                fontSize = 14.sp,
                                 modifier = Modifier.weight(1f)
                             )
                             SmallAction(
@@ -401,10 +399,10 @@ fun ParamsScreen(viewModel: GranularViewModel, onImportSample: () -> Unit = {}) 
                         }
                     }
                 } else {
-                    Text(stringResource(R.string.midi_no_devices), color = TextMuted, fontFamily = FontFamily.Monospace, fontSize = 10.sp)
+                    Text(stringResource(R.string.midi_no_devices), color = TextMuted, fontSize = 15.sp)
                 }
                 midiConnectedDevice?.let { name ->
-                    Text(stringResource(R.string.midi_connected, name), color = NeonCyan, fontFamily = FontFamily.Monospace, fontSize = 9.sp)
+                    Text(stringResource(R.string.midi_connected, name), color = Accent, fontSize = 14.sp)
                 }
                 // Learn mode indicator with pulsing animation
                 if (midiIsLearnMode) {
@@ -419,23 +417,23 @@ fun ParamsScreen(viewModel: GranularViewModel, onImportSample: () -> Unit = {}) 
                         label = "midiPulseAlpha"
                     )
                     Surface(
-                        color = NeonPink.copy(alpha = pulseAlpha),
+                        color = TextPrimary.copy(alpha = pulseAlpha),
                         shape = RoundedCornerShape(DesignTokens.radiusSmall),
-                        border = BorderStroke(1.dp, NeonPink)
+                        border = BorderStroke(1.dp, TextPrimary)
                     ) {
                         Row(
                             Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 8.dp),
                             horizontalArrangement = Arrangement.spacedBy(6.dp),
                             verticalAlignment = Alignment.CenterVertically
                         ) {
-                            Text(stringResource(R.string.midi_learning), color = NeonPink, fontFamily = FontFamily.Monospace, fontSize = 10.sp, modifier = Modifier.weight(1f))
+                            Text(stringResource(R.string.midi_learning), color = TextPrimary, fontSize = 15.sp, modifier = Modifier.weight(1f))
                             SmallAction(stringResource(R.string.btn_cancel), accentError = true) { viewModel.cancelMidiLearn() }
                         }
                     }
                 }
                 // Active mappings
                 if (midiMappings.isNotEmpty()) {
-                    Text(stringResource(R.string.midi_active_mappings), color = TextSecondary, fontFamily = FontFamily.Monospace, fontSize = 10.sp, fontWeight = FontWeight.Medium)
+                    Text(stringResource(R.string.midi_active_mappings), color = TextSecondary, fontSize = 15.sp, fontWeight = FontWeight.Medium)
                     midiMappings.forEach { mapping ->
                         Row(
                             Modifier.fillMaxWidth().padding(vertical = 2.dp),
@@ -445,7 +443,7 @@ fun ParamsScreen(viewModel: GranularViewModel, onImportSample: () -> Unit = {}) 
                             Text(
                                 "CC${mapping.ccNumber} → ${mapping.paramName}",
                                 color = TextPrimary,
-                                fontSize = 11.sp,
+                                fontSize = 14.sp,
                                 modifier = Modifier.weight(1f)
                             )
                             SmallAction(stringResource(R.string.btn_del), accentError = true) { viewModel.removeMidiMapping(mapping.ccNumber) }
@@ -454,9 +452,9 @@ fun ParamsScreen(viewModel: GranularViewModel, onImportSample: () -> Unit = {}) 
                     SmallAction(stringResource(R.string.btn_clear_all), Modifier.fillMaxWidth(), accentError = true) { viewModel.clearAllMidiMappings() }
                 }
                 // Learn buttons for key parameters
-                Text(stringResource(R.string.midi_learn_param), color = TextSecondary, fontFamily = FontFamily.Monospace, fontSize = 10.sp, fontWeight = FontWeight.Medium)
+                Text(stringResource(R.string.midi_learn_param), color = TextSecondary, fontSize = 15.sp, fontWeight = FontWeight.Medium)
                 if (midiConnectedDevice == null) {
-                    Text(stringResource(R.string.midi_connect_first), color = TextMuted, fontFamily = FontFamily.Monospace, fontSize = 9.sp)
+                    Text(stringResource(R.string.midi_connect_first), color = TextMuted, fontSize = 14.sp)
                 } else {
                 // Pre-resolve MIDI param names for use in onClick lambdas
                 val midiGrainName = stringResource(R.string.midi_btn_grain_size)
@@ -502,14 +500,10 @@ fun ParamsScreen(viewModel: GranularViewModel, onImportSample: () -> Unit = {}) 
                     }
                 }
                 }
+            
             }
             }
         }
-        PagerDots(
-            count = pageTitles.size,
-            current = pagerState.currentPage,
-            onSelect = { scope.launch { pagerState.animateScrollToPage(it) } }
-        )
     }
 }
 
@@ -521,31 +515,8 @@ private fun formatEnvelopeTime(value: Float): String =
     }
 
 @Composable
-private fun EnvelopeSlider(label: String, value: Float, onChange: (Float) -> Unit) {
-    val minimum = .1f
-    val maximum = 5000f
-    val normalized = ((ln(value.coerceIn(minimum, maximum)) - ln(minimum)) /
-        (ln(maximum) - ln(minimum))).coerceIn(0f, 1f)
-    Column {
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-            Text(label.uppercase(), color = TextSecondary, fontFamily = FontFamily.Monospace, fontSize = 10.sp, fontWeight = FontWeight.Medium, letterSpacing = .7.sp)
-            Text(formatEnvelopeTime(value), color = NeonCyan, fontFamily = FontFamily.Monospace, fontSize = 11.sp, fontWeight = FontWeight.Bold)
-        }
-        Slider(
-            value = normalized,
-            onValueChange = { position ->
-                val logarithmicValue = exp(ln(minimum) + position * (ln(maximum) - ln(minimum)))
-                onChange(logarithmicValue)
-            },
-            valueRange = 0f..1f,
-            colors = SliderDefaults.colors(
-                thumbColor = NeonPink,
-                activeTrackColor = NeonCyan,
-                inactiveTrackColor = SurfaceLight
-            )
-        )
-    }
-}
+private fun EnvelopeSlider(label: String, value: Float, onChange: (Float) -> Unit) =
+    AudioSlider(label, value, .1f..5000f, ::formatEnvelopeTime, onChange, logarithmic = true)
 
 @Composable
 private fun ParameterSlider(
@@ -554,7 +525,8 @@ private fun ParameterSlider(
     range: ClosedFloatingPointRange<Float>,
     formatter: (Float) -> String,
     onChange: (Float) -> Unit,
-    steps: Int = 0
+    steps: Int = 0,
+    logarithmic: Boolean = false
 ) {
     AudioSlider(
         label = label,
@@ -562,7 +534,8 @@ private fun ParameterSlider(
         range = range,
         formatter = formatter,
         onChange = onChange,
-        steps = steps
+        steps = steps,
+        logarithmic = logarithmic
     )
 }
 
@@ -573,157 +546,17 @@ private fun ParamPage(content: @Composable ColumnScope.() -> Unit) {
         Modifier
             .fillMaxSize()
             .verticalScroll(rememberScrollState())
-            .padding(horizontal = 12.dp, vertical = 10.dp),
-        verticalArrangement = Arrangement.spacedBy(DesignTokens.spacingSm)
+            .padding(horizontal = 12.dp),
+        verticalArrangement = Arrangement.spacedBy(6.dp)
     ) {
         content()
         Spacer(Modifier.height(8.dp))
     }
 }
 
-// Horizontally scrollable section name tabs, synced with the pager
 @Composable
-private fun SectionTabRow(titles: List<String>, selected: Int, onSelect: (Int) -> Unit) {
-    val listState = rememberLazyListState()
-    LaunchedEffect(selected) {
-        listState.animateScrollToItem(selected.coerceAtLeast(0))
-    }
-    LazyRow(
-        state = listState,
-        modifier = Modifier.fillMaxWidth().padding(top = 8.dp, bottom = 4.dp),
-        contentPadding = PaddingValues(horizontal = 12.dp),
-        horizontalArrangement = Arrangement.spacedBy(6.dp)
-    ) {
-        items(titles.size) { index ->
-            val isSelected = index == selected
-            val bgColor by animateColorAsState(
-                targetValue = if (isSelected) NeonCyan.copy(alpha = .15f) else SurfaceMid.copy(alpha = 0.5f),
-                animationSpec = tween(200),
-                label = "tabBg"
-            )
-            val borderColor by animateColorAsState(
-                targetValue = if (isSelected) NeonCyan.copy(alpha = 0.7f) else BorderColor.copy(alpha = 0.4f),
-                animationSpec = tween(200),
-                label = "tabBorder"
-            )
-            val textColor by animateColorAsState(
-                targetValue = if (isSelected) NeonCyanBright else TextSecondary,
-                animationSpec = tween(200),
-                label = "tabText"
-            )
-            Surface(
-                color = bgColor,
-                shape = RoundedCornerShape(DesignTokens.radiusSmall),
-                border = BorderStroke(1.dp, borderColor),
-                shadowElevation = if (isSelected) 3.dp else 0.dp
-            ) {
-                Text(
-                    titles[index],
-                    color = textColor,
-                    fontFamily = FontFamily.Monospace,
-                    fontSize = 10.sp,
-                    fontWeight = if (isSelected) FontWeight.Bold else FontWeight.SemiBold,
-                    letterSpacing = 1.sp,
-                    maxLines = 1,
-                    modifier = Modifier
-                        .clickable(role = Role.Tab) { onSelect(index) }
-                        .padding(horizontal = 12.dp, vertical = 9.dp)
-                )
-            }
-        }
-    }
-}
-
-// Bottom dot page indicator, dots are tappable
-@Composable
-private fun PagerDots(count: Int, current: Int, onSelect: (Int) -> Unit) {
-    Row(
-        Modifier.fillMaxWidth().padding(vertical = 6.dp),
-        horizontalArrangement = Arrangement.Center,
-        verticalAlignment = Alignment.CenterVertically
-    ) {
-        repeat(count) { index ->
-            val isSelected = index == current
-            val dotWidth by animateDpAsState(
-                targetValue = if (isSelected) 18.dp else 6.dp,
-                animationSpec = tween(220, easing = FastOutSlowInEasing),
-                label = "dotWidth"
-            )
-            val dotColor by animateColorAsState(
-                targetValue = if (isSelected) NeonCyan else BorderColor,
-                animationSpec = tween(220),
-                label = "dotColor"
-            )
-            Box(
-                Modifier
-                    .padding(horizontal = 3.dp)
-                    .clickable(role = Role.Tab) { onSelect(index) }
-                    .padding(vertical = 4.dp)
-                    .width(dotWidth)
-                    .height(6.dp)
-                    .background(dotColor, RoundedCornerShape(3.dp))
-            )
-        }
-    }
-}
-
-@Composable
-private fun ChoiceRow(options: List<String>, selected: Int, fontSize: Int = 10, onSelected: (Int) -> Unit) {
-    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(DesignTokens.spacingSm)) {
-        options.forEachIndexed { index, label ->
-            val isSelected = index == selected
-            val bgColor by animateColorAsState(
-                targetValue = if (isSelected) NeonCyan.copy(alpha = .13f) else SurfaceMid.copy(alpha = 0.6f),
-                animationSpec = tween(200),
-                label = "choiceBg"
-            )
-            val borderColor by animateColorAsState(
-                targetValue = if (isSelected) NeonCyan.copy(alpha = 0.7f) else BorderColor.copy(alpha = 0.4f),
-                animationSpec = tween(200),
-                label = "choiceBorder"
-            )
-            val textColor by animateColorAsState(
-                targetValue = if (isSelected) NeonCyanBright else TextSecondary,
-                animationSpec = tween(200),
-                label = "choiceText"
-            )
-            Surface(
-                modifier = Modifier.weight(1f).sizeIn(minHeight = 48.dp),
-                color = bgColor,
-                shape = RoundedCornerShape(DesignTokens.radiusSmall),
-                border = BorderStroke(1.dp, borderColor),
-                shadowElevation = if (isSelected) 3.dp else 0.dp
-            ) {
-                Row(
-                    Modifier
-                        .fillMaxWidth()
-                        .clickable(role = Role.RadioButton) { onSelected(index) }
-                        .padding(horizontal = 6.dp, vertical = 12.dp),
-                    horizontalArrangement = Arrangement.Center,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    if (isSelected) {
-                        Box(
-                            Modifier
-                                .size(6.dp)
-                                .background(NeonCyan, RoundedCornerShape(3.dp))
-                        )
-                        Spacer(Modifier.width(4.dp))
-                    }
-                    Text(
-                        label,
-                        color = textColor,
-                        fontFamily = FontFamily.Monospace,
-                        fontSize = fontSize.sp,
-                        fontWeight = if (isSelected) FontWeight.Bold else FontWeight.SemiBold,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
-                }
-            }
-        }
-    }
-}
+private fun ChoiceRow(options: List<String>, selected: Int, onSelected: (Int) -> Unit) =
+    Segmented(options, selected, onSelected = onSelected)
 
 @Composable
 private fun VoiceRow(lane: VoiceLane, viewModel: GranularViewModel) {
@@ -734,7 +567,7 @@ private fun VoiceRow(lane: VoiceLane, viewModel: GranularViewModel) {
         Modifier
             .fillMaxWidth()
             .padding(top = 8.dp)
-            .background(SurfaceMid.copy(alpha = 0.7f), RoundedCornerShape(DesignTokens.radiusMedium))
+            .background(SurfaceDark, RoundedCornerShape(DesignTokens.radiusMedium))
             .animateContentSize(tween(260, easing = FastOutSlowInEasing))
     ) {
         Row(
@@ -742,8 +575,8 @@ private fun VoiceRow(lane: VoiceLane, viewModel: GranularViewModel) {
             verticalAlignment = Alignment.CenterVertically
         ) {
             Column(Modifier.weight(1f)) {
-                Text(lane.label, color = TextPrimary, fontSize = 14.sp, fontWeight = FontWeight.Bold)
-                Text(stringResource(R.string.voice_slot_status, lane.sampleIndex, if (lane.isEnabled) voiceActiveLabel else voiceMutedLabel), color = TextSecondary, fontSize = 11.sp)
+                Text(stringResource(R.string.voice_name, lane.index), color = TextPrimary, fontSize = 16.sp, fontWeight = FontWeight.Bold)
+                Text(stringResource(R.string.voice_slot_status, lane.sampleIndex, if (lane.isEnabled) voiceActiveLabel else voiceMutedLabel), color = TextSecondary, fontSize = 14.sp)
             }
             val voiceChevron by animateFloatAsState(
                 targetValue = if (expanded) 180f else 0f,
@@ -753,19 +586,14 @@ private fun VoiceRow(lane: VoiceLane, viewModel: GranularViewModel) {
                 ),
                 label = "voiceChevron"
             )
-            Text(
-                "▾",
-                color = NeonCyan,
-                fontSize = 16.sp,
-                modifier = Modifier.graphicsLayer { rotationZ = voiceChevron }
-            )
+            Icon(AppIcons.ChevronDown, null, Modifier.size(22.dp).graphicsLayer { rotationZ = voiceChevron }, tint = TextMuted)
         }
         AnimatedVisibility(
             visible = expanded,
             enter = fadeIn(tween(220)) + slideInVertically(tween(240, easing = FastOutSlowInEasing)) { -it / 8 },
             exit = fadeOut(tween(160)) + slideOutVertically(tween(160, easing = FastOutSlowInEasing)) { -it / 8 }
         ) {
-        Column(Modifier.padding(start = 10.dp, end = 10.dp, bottom = 10.dp)) {
+        Column(Modifier.padding(start = 10.dp, end = 10.dp, bottom = 10.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
             SmallAction(if (lane.isEnabled) stringResource(R.string.voice_on) else stringResource(R.string.voice_off), Modifier.weight(1f)) {
                 viewModel.setVoiceLane(lane.index, lane.copy(isEnabled = !lane.isEnabled))
@@ -777,20 +605,20 @@ private fun VoiceRow(lane: VoiceLane, viewModel: GranularViewModel) {
                 viewModel.setVoiceLaneSampleLocked(lane.index, !lane.sampleLocked)
             }
         }
-        ParameterSlider(stringResource(R.string.voice_sample_slot), lane.sampleIndex.toFloat(), lane.sampleMin.toFloat()..lane.sampleMax.toFloat(), { it.toInt().toString() }, {
+        AudioSlider(stringResource(R.string.voice_sample_slot), lane.sampleIndex.toFloat(), lane.sampleMin.toFloat()..lane.sampleMax.toFloat(), { it.toInt().toString() }, {
             viewModel.setVoiceLane(lane.index, lane.copy(sampleIndex = it.toInt().coerceIn(lane.sampleMin, lane.sampleMax)))
-        }, steps = (lane.sampleMax - lane.sampleMin - 1).coerceAtLeast(0))
+        }, steps = (lane.sampleMax - lane.sampleMin - 1).coerceAtLeast(0), containerColor = SurfaceMid)
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             SmallAction(stringResource(R.string.voice_min_minus), Modifier.weight(1f)) { viewModel.setVoiceLaneSampleRange(lane.index, lane.sampleMin - 1, lane.sampleMax) }
             SmallAction(stringResource(R.string.voice_min_plus), Modifier.weight(1f)) { viewModel.setVoiceLaneSampleRange(lane.index, lane.sampleMin + 1, lane.sampleMax) }
             SmallAction(stringResource(R.string.voice_max_minus), Modifier.weight(1f)) { viewModel.setVoiceLaneSampleRange(lane.index, lane.sampleMin, lane.sampleMax - 1) }
             SmallAction(stringResource(R.string.voice_max_plus), Modifier.weight(1f)) { viewModel.setVoiceLaneSampleRange(lane.index, lane.sampleMin, lane.sampleMax + 1) }
         }
-        Text(stringResource(R.string.voice_sample_range, lane.sampleMin, lane.sampleMax), color = TextSecondary, fontSize = 11.sp)
-        ParameterSlider(stringResource(R.string.param_level), lane.level, .2f..1f, { "${(it * 100).toInt()}%" }, { viewModel.setVoiceLane(lane.index, lane.copy(level = it)) })
-        ParameterSlider(stringResource(R.string.param_voice_pan), lane.pan, -1f..1f, { "%.2f".format(it) }, { viewModel.setVoiceLane(lane.index, lane.copy(pan = it)) })
-        ParameterSlider(stringResource(R.string.param_voice_pitch), lane.pitch, -24f..24f, { "%.1f st".format(it) }, { viewModel.setVoiceLane(lane.index, lane.copy(pitch = it)) })
-        ParameterSlider(stringResource(R.string.param_grain_spread), lane.grainSpread, .5f..1.5f, { "%.2f".format(it) }, { viewModel.setVoiceLane(lane.index, lane.copy(grainSpread = it)) })
+        Text(stringResource(R.string.voice_sample_range, lane.sampleMin, lane.sampleMax), color = TextSecondary, fontSize = 14.sp)
+        AudioSlider(stringResource(R.string.param_level), lane.level, .2f..1f, { "${(it * 100).toInt()}%" }, { viewModel.setVoiceLane(lane.index, lane.copy(level = it)) }, containerColor = SurfaceMid)
+        AudioSlider(stringResource(R.string.param_voice_pan), lane.pan, -1f..1f, { "%.2f".format(it) }, { viewModel.setVoiceLane(lane.index, lane.copy(pan = it)) }, containerColor = SurfaceMid)
+        AudioSlider(stringResource(R.string.param_voice_pitch), lane.pitch, -24f..24f, { "%.1f st".format(it) }, { viewModel.setVoiceLane(lane.index, lane.copy(pitch = it)) }, containerColor = SurfaceMid)
+        AudioSlider(stringResource(R.string.param_grain_spread), lane.grainSpread, .5f..1.5f, { "%.2f".format(it) }, { viewModel.setVoiceLane(lane.index, lane.copy(grainSpread = it)) }, containerColor = SurfaceMid)
         SmallAction(stringResource(R.string.btn_randomize_lane), Modifier.fillMaxWidth()) { viewModel.randomizeVoiceLaneSample(lane.index) }
         }
         }

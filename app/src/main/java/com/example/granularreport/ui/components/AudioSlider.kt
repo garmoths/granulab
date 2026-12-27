@@ -1,43 +1,62 @@
 package com.example.granularreport.ui.components
 
-import androidx.compose.animation.animateColorAsState
-import androidx.compose.animation.core.*
-import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.awaitHorizontalTouchSlopOrCancellation
-import androidx.compose.foundation.gestures.horizontalDrag
 import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.gestures.horizontalDrag
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.Text
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.Path
-import androidx.compose.ui.graphics.drawscope.Fill
-import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalHapticFeedback
-import androidx.compose.ui.text.TextStyle
-import androidx.compose.ui.text.drawText
-import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.semantics.*
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.rememberTextMeasurer
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.granularreport.ui.theme.*
+import kotlin.math.exp
+import kotlin.math.ln
+import kotlin.math.round
+
+/** Maps a parameter value to a 0..1 position and back, linearly or by ratio. */
+internal class SliderScale(
+    private val range: ClosedFloatingPointRange<Float>,
+    private val steps: Int = 0,
+    logarithmic: Boolean = false
+) {
+    private val log = logarithmic && range.start > 0f
+    private val span = (range.endInclusive - range.start).takeIf { it > 0f } ?: 1f
+
+    fun toPosition(value: Float): Float {
+        val v = value.coerceIn(range)
+        return if (log) ln(v / range.start) / ln(range.endInclusive / range.start) else (v - range.start) / span
+    }
+
+    fun toValue(position: Float): Float {
+        val p = position.coerceIn(0f, 1f)
+        if (log) return (range.start * exp(p * ln(range.endInclusive / range.start))).coerceIn(range)
+        if (steps <= 0) return range.start + p * span
+        val step = span / (steps + 1)
+        return (range.start + round(p * span / step) * step).coerceIn(range)
+    }
+}
 
 /**
- * Professional audio-style parameter slider with:
- * - Gradient glow track
- * - Thin vertical line thumb with outer glow
- * - Zero-crossing haptic detent
- * - Animated value display
+ * A bar that is its own label: name on the left, value on the right, and the
+ * fill behind them shows the amount. Drag anywhere on it to change the value
+ * from where it is; tap to jump. Ranges that cross zero fill from the zero mark.
  */
 @Composable
 fun AudioSlider(
@@ -47,195 +66,76 @@ fun AudioSlider(
     formatter: (Float) -> String,
     onChange: (Float) -> Unit,
     modifier: Modifier = Modifier,
-    accentColor: Color = NeonCyan,
-    steps: Int = 0
+    accentColor: Color = Accent,
+    steps: Int = 0,
+    logarithmic: Boolean = false,
+    containerColor: Color = SurfaceDark
 ) {
     val haptic = LocalHapticFeedback.current
-    val hasZeroCrossing = range.start < 0f && range.endInclusive > 0f
-    var lastValue by remember { mutableStateOf(value) }
-    val textMeasurer = rememberTextMeasurer()
+    val scale = remember(range, steps, logarithmic) { SliderScale(range, steps, logarithmic) }
+    val crossesZero = range.start < 0f && range.endInclusive > 0f
     val currentValue by rememberUpdatedState(value)
     val currentOnChange by rememberUpdatedState(onChange)
+    val position = scale.toPosition(value)
+    val origin = if (crossesZero) scale.toPosition(0f) else 0f
+    val valueText = formatter(value)
 
-    val normalized = ((value - range.start) / (range.endInclusive - range.start)).coerceIn(0f, 1f)
-
-    // Animate the thumb position for smoothness
-    val animatedNorm by animateFloatAsState(
-        targetValue = normalized,
-        animationSpec = tween(60, easing = LinearEasing),
-        label = "sliderNorm"
-    )
-
-    // Glow pulse when near zero
-    val glowAlpha by animateFloatAsState(
-        targetValue = if (hasZeroCrossing && kotlin.math.abs(value) < (range.endInclusive - range.start) * 0.02f) 0.9f else 0.5f,
-        animationSpec = tween(200),
-        label = "glowAlpha"
-    )
-
-    Column(modifier = modifier.fillMaxWidth()) {
-        // Label row
-        Row(
-            Modifier.fillMaxWidth().padding(bottom = 4.dp),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            // Nothing here - drawn in canvas for consistency
+    fun commit(newPosition: Float) {
+        val old = currentValue
+        val new = scale.toValue(newPosition)
+        if (crossesZero && (old < 0f && new >= 0f || old > 0f && new <= 0f)) {
+            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
         }
-
-        Canvas(
-            modifier = Modifier
-                .fillMaxWidth()
-                .height(52.dp)
-                .pointerInput(range, steps) {
-                    detectTapGestures { offset ->
-                        val fraction = (offset.x / size.width).coerceIn(0f, 1f)
-                        val newValue = range.start + fraction * (range.endInclusive - range.start)
-                        val snapped = if (steps > 0) snapToStep(newValue, range, steps) else newValue
-                        if (hasZeroCrossing) {
-                            val crossedZero = (lastValue < 0f && snapped >= 0f) || (lastValue > 0f && snapped <= 0f)
-                            if (crossedZero) haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                        }
-                        lastValue = snapped
-                        onChange(snapped)
-                    }
-                }
-                .pointerInput(range, steps) {
-                    // Drag adjusts the value only when it starts near the thumb (generous hit zone).
-                    // Drags starting elsewhere stay unconsumed so the pager can swipe pages.
-                    awaitEachGesture {
-                        val down = awaitFirstDown(requireUnconsumed = false)
-                        val norm = ((currentValue - range.start) / (range.endInclusive - range.start)).coerceIn(0f, 1f)
-                        val thumbX = norm * size.width
-                        val hitRadius = 28.dp.toPx()
-                        if (kotlin.math.abs(down.position.x - thumbX) > hitRadius) return@awaitEachGesture
-                        val applyPosition = { x: Float ->
-                            val fraction = (x / size.width.toFloat()).coerceIn(0f, 1f)
-                            val newValue = range.start + fraction * (range.endInclusive - range.start)
-                            val snapped = if (steps > 0) snapToStep(newValue, range, steps) else newValue
-                            if (hasZeroCrossing) {
-                                val crossedZero = (lastValue < 0f && snapped >= 0f) || (lastValue > 0f && snapped <= 0f)
-                                if (crossedZero) haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                            }
-                            lastValue = snapped
-                            currentOnChange(snapped)
-                        }
-                        // Claim the gesture only after horizontal slop wins over vertical scroll
-                        val slopChange = awaitHorizontalTouchSlopOrCancellation(down.id) { change, _ ->
-                            change.consume()
-                        } ?: return@awaitEachGesture
-                        applyPosition(slopChange.position.x)
-                        horizontalDrag(slopChange.id) { change ->
-                            change.consume()
-                            applyPosition(change.position.x)
-                        }
-                    }
-                }
-        ) {
-            val trackY = size.height * 0.7f
-            val trackHeight = 4.dp.toPx()
-            val thumbX = animatedNorm * size.width
-
-            // ── Label text (top-left) ──
-            val labelResult = textMeasurer.measure(
-                label.uppercase(),
-                style = TextStyle(
-                    fontFamily = FontFamily.Monospace,
-                    fontSize = 10.sp,
-                    fontWeight = FontWeight.Medium,
-                    letterSpacing = 0.8.sp,
-                    color = TextSecondary
-                )
-            )
-            drawText(labelResult, topLeft = Offset(0f, 2.dp.toPx()))
-
-            // ── Value text (top-right) ──
-            val valueResult = textMeasurer.measure(
-                formatter(value),
-                style = TextStyle(
-                    fontFamily = FontFamily.Monospace,
-                    fontSize = 11.sp,
-                    fontWeight = FontWeight.Bold,
-                    color = accentColor
-                )
-            )
-            drawText(valueResult, topLeft = Offset(size.width - valueResult.size.width, 2.dp.toPx()))
-
-            // ── Inactive track (full width, dark) ──
-            drawRoundRect(
-                color = SurfaceLight,
-                topLeft = Offset(0f, trackY - trackHeight / 2),
-                size = Size(size.width, trackHeight),
-                cornerRadius = CornerRadius(trackHeight / 2)
-            )
-
-            // ── Active track with gradient glow ──
-            if (thumbX > 0f) {
-                val gradientBrush = Brush.horizontalGradient(
-                    colors = listOf(
-                        accentColor.copy(alpha = 0.2f),
-                        accentColor.copy(alpha = 0.7f),
-                        accentColor
-                    ),
-                    startX = 0f,
-                    endX = thumbX
-                )
-                drawRoundRect(
-                    brush = gradientBrush,
-                    topLeft = Offset(0f, trackY - trackHeight / 2),
-                    size = Size(thumbX, trackHeight),
-                    cornerRadius = CornerRadius(trackHeight / 2)
-                )
-                // Glow under active track
-                drawRoundRect(
-                    color = accentColor.copy(alpha = 0.15f),
-                    topLeft = Offset(0f, trackY - trackHeight * 1.5f),
-                    size = Size(thumbX, trackHeight * 3f),
-                    cornerRadius = CornerRadius(trackHeight * 1.5f)
-                )
-            }
-
-            // ── Zero marker ──
-            if (hasZeroCrossing) {
-                val zeroX = ((0f - range.start) / (range.endInclusive - range.start)) * size.width
-                drawLine(
-                    color = TextMuted.copy(alpha = 0.5f),
-                    start = Offset(zeroX, trackY - 8.dp.toPx()),
-                    end = Offset(zeroX, trackY + 8.dp.toPx()),
-                    strokeWidth = 1.dp.toPx()
-                )
-            }
-
-            // ── Thumb: vertical line with glow ──
-            val thumbWidth = 2.dp.toPx()
-            val thumbHeight = 18.dp.toPx()
-
-            // Outer glow
-            drawRoundRect(
-                color = accentColor.copy(alpha = glowAlpha * 0.4f),
-                topLeft = Offset(thumbX - 4.dp.toPx(), trackY - thumbHeight / 2 - 2.dp.toPx()),
-                size = Size(8.dp.toPx(), thumbHeight + 4.dp.toPx()),
-                cornerRadius = CornerRadius(4.dp.toPx())
-            )
-            // Thumb line
-            drawRoundRect(
-                color = NeonPink,
-                topLeft = Offset(thumbX - thumbWidth / 2, trackY - thumbHeight / 2),
-                size = Size(thumbWidth, thumbHeight),
-                cornerRadius = CornerRadius(thumbWidth / 2)
-            )
-            // Bright center dot
-            drawCircle(
-                color = Color.White,
-                radius = 2.5.dp.toPx(),
-                center = Offset(thumbX, trackY)
-            )
-        }
+        currentOnChange(new)
     }
-}
 
-private fun snapToStep(value: Float, range: ClosedFloatingPointRange<Float>, steps: Int): Float {
-    val stepSize = (range.endInclusive - range.start) / (steps + 1)
-    val snapped = range.start + ((value - range.start) / stepSize).let { kotlin.math.round(it) } * stepSize
-    return snapped.coerceIn(range)
+    Row(
+        modifier
+            .fillMaxWidth()
+            .heightIn(min = DesignTokens.touch)
+            .clip(RoundedCornerShape(DesignTokens.radiusMedium))
+            .background(containerColor)
+            .drawBehind {
+                val x = position * size.width
+                val zero = origin * size.width
+                drawRect(accentColor.copy(alpha = .2f), Offset(minOf(x, zero), 0f), Size(kotlin.math.abs(x - zero), size.height))
+                if (crossesZero) drawRect(BorderColor, Offset(zero - .5.dp.toPx(), 0f), Size(1.dp.toPx(), size.height))
+                val edge = 3.dp.toPx()
+                val left = (x - edge / 2).coerceIn(0f, size.width - edge)
+                // Two ticks, above and below the text, so the marker never crosses the label.
+                val tick = Size(edge, 9.dp.toPx())
+                // At either end the rounded corner would cut them into specks.
+                if (x in tick.height..size.width - tick.height) {
+                    drawRect(accentColor, Offset(left, 0f), tick)
+                    drawRect(accentColor, Offset(left, size.height - tick.height), tick)
+                }
+            }
+            .clearAndSetSemantics {
+                contentDescription = label
+                stateDescription = valueText
+                progressBarRangeInfo = ProgressBarRangeInfo(position, 0f..1f)
+                setProgress { target -> commit(target); true }
+            }
+            .pointerInput(scale) { detectTapGestures { commit(it.x / size.width) } }
+            .pointerInput(scale) {
+                awaitEachGesture {
+                    val down = awaitFirstDown(requireUnconsumed = false)
+                    // A mostly vertical move is left alone, so the page still scrolls.
+                    val slop = awaitHorizontalTouchSlopOrCancellation(down.id) { change, _ -> change.consume() }
+                        ?: return@awaitEachGesture
+                    val startX = slop.position.x
+                    val startPosition = scale.toPosition(currentValue)
+                    horizontalDrag(slop.id) { change ->
+                        change.consume()
+                        commit(startPosition + (change.position.x - startX) / size.width)
+                    }
+                }
+            }
+            .padding(horizontal = 14.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Text(label, Modifier.weight(1f), color = TextSecondary, fontSize = 15.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        Spacer(Modifier.width(8.dp))
+        Text(valueText, color = TextPrimary, fontSize = 16.sp, fontWeight = FontWeight.Bold, maxLines = 1)
+    }
 }

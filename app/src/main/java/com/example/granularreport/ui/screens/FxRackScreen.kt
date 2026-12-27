@@ -4,490 +4,257 @@ import android.net.Uri
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.animateContentSize
-import androidx.compose.animation.core.FastOutSlowInEasing
-import androidx.compose.animation.core.Spring
-import androidx.compose.animation.core.spring
-import androidx.compose.animation.core.tween
-import androidx.compose.foundation.BorderStroke
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.text.font.FontFamily
-import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.res.stringArrayResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import com.example.granularreport.R
-import com.example.granularreport.ui.FX_MAX_SLOTS
-import com.example.granularreport.ui.FxCategory
-import com.example.granularreport.ui.FxEffect
-import com.example.granularreport.ui.FxType
-import com.example.granularreport.ui.GranularViewModel
-import com.example.granularreport.ui.formatFxParam
-import com.example.granularreport.ui.components.AudioSlider
-import com.example.granularreport.ui.components.ButtonTier
-import com.example.granularreport.ui.components.DesignTokens
-import com.example.granularreport.ui.components.EqCurveCanvas
-import com.example.granularreport.ui.components.GradientAccentBar
-import com.example.granularreport.ui.components.ProButton
-import com.example.granularreport.ui.components.neonPulse
-import com.example.granularreport.ui.components.pressScale
+import com.example.granularreport.ui.*
+import com.example.granularreport.ui.components.*
 import com.example.granularreport.ui.theme.*
 
-// ── FX Rack: FL Studio tarzı modüler efekt zinciri ──────────────────────────
-// 32 slot, 36 efekt tipi; aynı efekt birden fazla kez eklenebilir. Gerçek
-// zamanlı analyzer, parametrik EQ düzenleyicisinin arka planında yer alır.
+@Composable
+private fun categoryName(category: FxCategory): String = stringResource(
+    when (category) {
+        FxCategory.FILTER_EQ -> R.string.fx_cat_filter
+        FxCategory.TIME -> R.string.fx_cat_time
+        FxCategory.MODULATION -> R.string.fx_cat_modulation
+        FxCategory.DISTORTION -> R.string.fx_cat_distortion
+        FxCategory.DYNAMICS -> R.string.fx_cat_dynamics
+        FxCategory.UTILITY -> R.string.fx_cat_utility
+    }
+)
+
+/** Translations for the short parameter names in the effect catalogue ("CUTOFF|Kesim"). */
+@Composable
+private fun parameterNames(): Map<String, String> {
+    val pairs = stringArrayResource(R.array.fx_param_labels)
+    return remember(pairs.toList()) { pairs.associate { it.substringBefore('|') to it.substringAfter('|') } }
+}
+
+/** "LOW PASS" → "Low pass"; short names such as EQ stay as they are. */
+internal fun readableFxName(name: String): String =
+    name.lowercase().replaceFirstChar { it.uppercase() }
+        .replace(Regex("\\beq\\b", RegexOption.IGNORE_CASE), "EQ")
 
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
 fun FxRackScreen(viewModel: GranularViewModel) {
     val effects by viewModel.fxEffects.collectAsState()
     val isPlaying by viewModel.isPlaying.collectAsState()
-    val outputSpectrum by viewModel.outputSpectrum.collectAsState()
-    val outputSpectrumPeaks by viewModel.outputSpectrumPeaks.collectAsState()
-    val outputSampleRate by viewModel.outputSampleRate.collectAsState()
+    val spectrum by viewModel.outputSpectrum.collectAsState()
+    val spectrumPeaks by viewModel.outputSpectrumPeaks.collectAsState()
+    val sampleRate by viewModel.outputSampleRate.collectAsState()
     val allBypassed = effects.isNotEmpty() && effects.none { it.isEnabled }
+    val names = parameterNames()
     var showBrowser by remember { mutableStateOf(false) }
     val context = LocalContext.current
 
-    Column(Modifier.fillMaxSize().background(DeepBlack.copy(alpha = .72f)).padding(horizontal = 12.dp)) {
-        Row(
-            Modifier.fillMaxWidth().padding(top = 9.dp, bottom = 8.dp),
-            verticalAlignment = Alignment.CenterVertically
+    if (effects.isEmpty()) {
+        Column(
+            Modifier.fillMaxSize().padding(horizontal = 32.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.Center
         ) {
-            Column(Modifier.weight(1f)) {
-                Text(stringResource(R.string.fx_signal_chain), color = TextMuted, fontFamily = FontFamily.Monospace, fontSize = 8.sp, letterSpacing = 1.4.sp)
-                Text(stringResource(R.string.fx_title), color = NeonCyanBright, fontFamily = FontFamily.Monospace, fontSize = 14.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.2.sp)
-            }
-            Column(horizontalAlignment = Alignment.End) {
-                Text(stringResource(R.string.fx_slots_used, effects.size, FX_MAX_SLOTS), color = TextMuted, fontFamily = FontFamily.Monospace, fontSize = 8.sp)
-                Text(
-                    if (isPlaying) stringResource(R.string.fx_dsp_active) else stringResource(R.string.fx_dsp_idle),
-                    color = if (isPlaying) NeonCyan else TextMuted,
-                    fontFamily = FontFamily.Monospace, fontSize = 9.sp
-                )
-            }
+            Text(stringResource(R.string.fx_empty_title), color = TextPrimary, fontSize = 20.sp, fontWeight = FontWeight.Bold)
+            Spacer(Modifier.height(6.dp))
+            Text(stringResource(R.string.fx_empty), color = TextMuted, fontSize = 16.sp, lineHeight = 22.sp, textAlign = TextAlign.Center)
+            Spacer(Modifier.height(20.dp))
+            ProButton(stringResource(R.string.fx_add_effect), tier = ButtonTier.PRIMARY, icon = AppIcons.Plus) { showBrowser = true }
         }
-
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-            ProButton(
-                label = stringResource(R.string.fx_add_effect),
-                modifier = Modifier.weight(1.3f),
-                tier = ButtonTier.PRIMARY,
-                enabled = effects.size < FX_MAX_SLOTS,
-                onClick = { showBrowser = true }
-            )
-            ProButton(
-                label = if (allBypassed) stringResource(R.string.fx_enable_all) else stringResource(R.string.fx_bypass_all),
-                modifier = Modifier.weight(1f),
-                tier = ButtonTier.SECONDARY,
-                active = allBypassed,
-                enabled = effects.isNotEmpty(),
-                onClick = { viewModel.setAllFxEnabled(allBypassed) }
-            )
-            ProButton(
-                label = stringResource(R.string.fx_reset),
-                modifier = Modifier.weight(.8f),
-                tier = ButtonTier.DANGER,
-                enabled = effects.isNotEmpty(),
-                onClick = { viewModel.resetFxRack() }
-            )
-        }
-
+    } else {
         LazyColumn(
-            Modifier.fillMaxWidth().weight(1f).padding(top = 8.dp),
-            verticalArrangement = Arrangement.spacedBy(7.dp)
+            Modifier.fillMaxSize(),
+            contentPadding = PaddingValues(horizontal = 12.dp, vertical = 10.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp)
         ) {
+            item(key = "actions") {
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    ProButton(
+                        stringResource(R.string.fx_add_effect), Modifier.weight(1f), ButtonTier.PRIMARY,
+                        enabled = effects.size < FX_MAX_SLOTS, icon = AppIcons.Plus
+                    ) { showBrowser = true }
+                    ProButton(
+                        stringResource(if (allBypassed) R.string.fx_enable_all else R.string.fx_bypass_all), Modifier.weight(1f)
+                    ) { viewModel.setAllFxEnabled(allBypassed) }
+                }
+            }
             items(effects, key = { it.id }) { effect ->
                 val index = effects.indexOfFirst { it.id == effect.id }
                 FxCard(
                     effect = effect,
-                    slotIndex = index,
-                    slotCount = effects.size,
-                    modifier = Modifier.animateItemPlacement(
-                        spring(
-                            dampingRatio = Spring.DampingRatioMediumBouncy,
-                            stiffness = Spring.StiffnessMediumLow
-                        )
-                    ),
+                    names = names,
+                    canMoveUp = index > 0,
+                    canMoveDown = index < effects.lastIndex,
+                    modifier = Modifier.animateItemPlacement(),
                     onToggle = { viewModel.toggleFxEffect(effect.id) },
                     onDelete = { viewModel.removeFxEffect(effect.id) },
-                    onMove = { delta -> viewModel.moveFxEffect(effect.id, delta) },
-                    onParam = { key, value -> viewModel.setFxParameter(effect.id, key, value) },
-                    spectrum = outputSpectrum,
-                    spectrumPeaks = outputSpectrumPeaks,
-                    analyzerActive = isPlaying,
-                    outputSampleRate = outputSampleRate,
-                    onParams = { firstKey, firstValue, secondKey, secondValue ->
-                        viewModel.setFxParameters(
-                            effect.id,
-                            firstKey,
-                            firstValue,
-                            secondKey,
-                            secondValue
-                        )
-                    }
-                )
-            }
-            if (effects.isEmpty()) {
-                item {
-                    Text(
-                        stringResource(R.string.fx_empty),
-                        color = TextMuted,
-                        fontFamily = FontFamily.Monospace,
-                        fontSize = 10.sp,
-                        modifier = Modifier.padding(24.dp)
+                    onMove = { viewModel.moveFxEffect(effect.id, it) },
+                    onParam = { key, value -> viewModel.setFxParameter(effect.id, key, value) }
+                ) {
+                    EqCurveCanvas(
+                        lowFreq = effect.params["lowFreq"] ?: 120f,
+                        lowGain = effect.params["lowGain"] ?: 0f,
+                        midFreq = effect.params["midFreq"] ?: 1000f,
+                        midGain = effect.params["midGain"] ?: 0f,
+                        midQ = effect.params["midQ"] ?: 1f,
+                        highFreq = effect.params["highFreq"] ?: 6000f,
+                        highGain = effect.params["highGain"] ?: 0f,
+                        modifier = Modifier.fillMaxWidth().height(160.dp),
+                        sampleRate = sampleRate,
+                        spectrum = spectrum,
+                        spectrumPeaks = spectrumPeaks,
+                        analyzerActive = isPlaying && effect.isEnabled,
+                        onParametersChange = { k1, v1, k2, v2 -> viewModel.setFxParameters(effect.id, k1, v1, k2, v2) }
                     )
                 }
             }
-            item { Spacer(Modifier.height(8.dp)) }
+            item(key = "reset") {
+                ProButton(stringResource(R.string.fx_reset), Modifier.fillMaxWidth(), ButtonTier.DANGER) { viewModel.resetFxRack() }
+            }
         }
     }
 
     if (showBrowser) {
         FxBrowserDialog(
-            userEffects = effects,
-            onSelect = { type ->
-                viewModel.addFxEffect(type)
-                showBrowser = false
-            },
-            onImportFile = { uri ->
-                viewModel.importFxEffects(context, uri)
-                showBrowser = false
-            },
+            onSelect = { viewModel.addFxEffect(it); showBrowser = false },
+            onImportFile = { viewModel.importFxEffects(context, it); showBrowser = false },
             onDismiss = { showBrowser = false }
         )
     }
 }
 
-// ── Efekt Kartı ─────────────────────────────────────────────────────────────
-
-private fun categoryAccent(category: FxCategory): Color = when (category) {
-    FxCategory.FILTER_EQ -> Color(0xFFFFC66B)
-    FxCategory.TIME -> Color(0xFFB9C7E0)
-    FxCategory.MODULATION -> NeonCyan
-    FxCategory.DISTORTION -> NeonPink
-    FxCategory.DYNAMICS -> Color(0xFF8BE98B)
-    FxCategory.UTILITY -> Color(0xFFC9A2FF)
-}
-
 @Composable
 private fun FxCard(
     effect: FxEffect,
-    slotIndex: Int,
-    slotCount: Int,
-    modifier: Modifier = Modifier,
+    names: Map<String, String>,
+    canMoveUp: Boolean,
+    canMoveDown: Boolean,
+    modifier: Modifier,
     onToggle: () -> Unit,
     onDelete: () -> Unit,
     onMove: (Int) -> Unit,
     onParam: (String, Float) -> Unit,
-    onParams: (String, Float, String, Float) -> Unit,
-    spectrum: FloatArray,
-    spectrumPeaks: FloatArray,
-    analyzerActive: Boolean,
-    outputSampleRate: Int
+    eqCurve: @Composable () -> Unit
 ) {
     var expanded by remember(effect.id) { mutableStateOf(false) }
-    val accent = categoryAccent(effect.type.category)
-    Surface(
-        color = SurfaceDark.copy(alpha = .95f),
-        shape = RoundedCornerShape(DesignTokens.radiusMedium),
-        border = BorderStroke(1.dp, if (effect.isEnabled) accent.copy(alpha = .45f) else BorderColor.copy(alpha = .3f)),
-        shadowElevation = if (effect.isEnabled) 4.dp else 1.dp,
-        modifier = modifier
-            .neonPulse(accent, enabled = effect.isEnabled, cornerRadius = DesignTokens.radiusMedium)
-            .animateContentSize(tween(220, easing = FastOutSlowInEasing))
+    val chevron by animateFloatAsState(if (expanded) 180f else 0f, label = "chevron")
+    val title = readableFxName(effect.type.displayName)
+    Column(
+        modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(DesignTokens.radiusLarge))
+            .background(SurfaceDark)
     ) {
-        Column(Modifier.fillMaxWidth().padding(DesignTokens.spacingMd), verticalArrangement = Arrangement.spacedBy(DesignTokens.spacingSm)) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                GradientAccentBar(color = if (effect.isEnabled) accent else BorderColor, isActive = effect.isEnabled)
-                Spacer(Modifier.width(10.dp))
-                Column(Modifier.weight(1f)) {
-                    Text(
-                        stringResource(R.string.fx_slot, slotIndex + 1) + " · " + effect.type.category.displayName,
-                        color = accent.copy(alpha = .7f), fontFamily = FontFamily.Monospace, fontSize = 8.sp
-                    )
-                    Text(
-                        effect.type.displayName,
-                        color = if (effect.isEnabled) accent else TextPrimary,
-                        fontFamily = FontFamily.Monospace, fontSize = 14.sp,
-                        fontWeight = FontWeight.Bold, letterSpacing = 1.sp
-                    )
-                }
-                // Zincir sırası taşıma okları
-                MoveArrow("▲", enabled = slotIndex > 0) { onMove(-1) }
-                Spacer(Modifier.width(4.dp))
-                MoveArrow("▼", enabled = slotIndex < slotCount - 1) { onMove(1) }
-            }
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(DesignTokens.spacingSm)) {
-                ProButton(
-                    label = if (effect.isEnabled) stringResource(R.string.fx_on) else stringResource(R.string.fx_off),
-                    modifier = Modifier.weight(1f),
-                    tier = ButtonTier.PRIMARY,
-                    active = effect.isEnabled,
-                    onClick = onToggle
-                )
-                ProButton(
-                    label = if (expanded) stringResource(R.string.fx_close) else stringResource(R.string.fx_edit),
-                    modifier = Modifier.weight(1f),
-                    tier = ButtonTier.SECONDARY,
-                    onClick = { expanded = !expanded }
-                )
-                ProButton(
-                    label = stringResource(R.string.fx_remove),
-                    modifier = Modifier.weight(1f),
-                    tier = ButtonTier.DANGER,
-                    onClick = onDelete
-                )
-            }
-            AnimatedVisibility(visible = expanded) {
-                Column {
-                    if (effect.type == FxType.PARAM_EQ) {
-                        EqCurveCanvas(
-                            lowFreq = effect.params["lowFreq"] ?: 120f,
-                            lowGain = effect.params["lowGain"] ?: 0f,
-                            midFreq = effect.params["midFreq"] ?: 1000f,
-                            midGain = effect.params["midGain"] ?: 0f,
-                            midQ = effect.params["midQ"] ?: 1f,
-                            highFreq = effect.params["highFreq"] ?: 6000f,
-                            highGain = effect.params["highGain"] ?: 0f,
-                            modifier = Modifier.fillMaxWidth().height(150.dp).padding(vertical = 4.dp),
-                            sampleRate = outputSampleRate,
-                            spectrum = spectrum,
-                            spectrumPeaks = spectrumPeaks,
-                            analyzerActive = analyzerActive && effect.isEnabled,
-                            onParametersChange = onParams
-                        )
-                    }
-                    // Parametreler doğrudan katalog spec'inden üretilir
-                    effect.type.params.forEach { spec ->
-                        AudioSlider(
-                            label = spec.label,
-                            value = effect.params[spec.key] ?: spec.default,
-                            range = spec.min..spec.max,
-                            formatter = { formatFxParam(spec, it) },
-                            onChange = { onParam(spec.key, it) }
-                        )
-                    }
-                }
-            }
-        }
-    }
-}
-
-@Composable
-private fun MoveArrow(symbol: String, enabled: Boolean, onClick: () -> Unit) {
-    Surface(
-        color = SurfaceMid.copy(alpha = if (enabled) .9f else .4f),
-        shape = RoundedCornerShape(6.dp),
-        border = BorderStroke(1.dp, BorderColor.copy(alpha = if (enabled) .6f else .25f)),
-        modifier = Modifier
-            .size(30.dp)
-            .pressScale(enabled = enabled)
-            .clickable(enabled = enabled, onClick = onClick)
-    ) {
-        Box(contentAlignment = Alignment.Center) {
-            Text(
-                symbol,
-                color = if (enabled) NeonCyan else TextMuted.copy(alpha = .4f),
-                fontSize = 11.sp
+        Row(
+            Modifier
+                .fillMaxWidth()
+                .clickable(role = Role.Button, onClickLabel = stringResource(if (expanded) R.string.fx_close else R.string.fx_edit)) { expanded = !expanded }
+                .padding(start = 4.dp, end = 14.dp, top = 8.dp, bottom = 8.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            IconAction(
+                AppIcons.Power,
+                title + ": " + stringResource(if (effect.isEnabled) R.string.fx_on else R.string.fx_off),
+                tint = if (effect.isEnabled) Accent else TextMuted,
+                onClick = onToggle
             )
+            Column(Modifier.weight(1f)) {
+                Text(title, color = if (effect.isEnabled) TextPrimary else TextMuted, fontSize = 17.sp, fontWeight = FontWeight.Bold)
+                Text(categoryName(effect.type.category), color = TextMuted, fontSize = 14.sp)
+            }
+            Icon(AppIcons.ChevronDown, null, Modifier.size(22.dp).rotate(chevron), tint = TextMuted)
+        }
+        AnimatedVisibility(expanded) {
+            Column(Modifier.padding(start = 12.dp, end = 12.dp, bottom = 10.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                if (effect.type == FxType.PARAM_EQ) eqCurve()
+                effect.type.params.forEach { spec ->
+                    AudioSlider(
+                        label = names[spec.label] ?: readableFxName(spec.label),
+                        value = effect.params[spec.key] ?: spec.default,
+                        range = spec.min..spec.max,
+                        formatter = { formatFxParam(spec, it) },
+                        onChange = { onParam(spec.key, it) },
+                        containerColor = SurfaceMid,
+                        logarithmic = spec.format == FxParamFormat.HZ
+                    )
+                }
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    IconAction(AppIcons.ArrowUp, stringResource(R.string.fx_move_up), enabled = canMoveUp) { onMove(-1) }
+                    IconAction(AppIcons.ArrowDown, stringResource(R.string.fx_move_down), enabled = canMoveDown) { onMove(1) }
+                    Spacer(Modifier.weight(1f))
+                    IconAction(AppIcons.Delete, stringResource(R.string.fx_remove), tint = ErrorRed, onClick = onDelete)
+                }
+            }
         }
     }
 }
 
-// ── Efekt Tarayıcısı (FL Studio "add effect" tarzı) ─────────────────────────
-
 @Composable
-private fun FxBrowserDialog(
-    userEffects: List<FxEffect>,
-    onSelect: (FxType) -> Unit,
-    onImportFile: (Uri) -> Unit,
-    onDismiss: () -> Unit
-) {
-    // Cihazdan uyumlu efekt dosyası (.granulab / json) seçtirir
-    val importLauncher = rememberLauncherForActivityResult(
-        ActivityResultContracts.OpenDocument()
-    ) { uri -> if (uri != null) onImportFile(uri) }
-
+private fun FxBrowserDialog(onSelect: (FxType) -> Unit, onImportFile: (Uri) -> Unit, onDismiss: () -> Unit) {
+    val importLauncher = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        if (uri != null) onImportFile(uri)
+    }
+    val descriptions = stringArrayResource(R.array.fx_descriptions)
     Dialog(onDismissRequest = onDismiss) {
         Surface(
             color = SurfaceDark,
             shape = RoundedCornerShape(DesignTokens.radiusLarge),
-            border = BorderStroke(1.dp, NeonCyan.copy(alpha = .35f)),
             modifier = Modifier.fillMaxWidth().fillMaxHeight(.86f)
         ) {
-            Column(Modifier.padding(14.dp)) {
+            Column(Modifier.padding(start = 16.dp, end = 8.dp, top = 8.dp)) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    Column(Modifier.weight(1f)) {
-                        Text(stringResource(R.string.fx_browser_subtitle), color = TextMuted, fontFamily = FontFamily.Monospace, fontSize = 8.sp, letterSpacing = 1.4.sp)
-                        Text(stringResource(R.string.fx_browser_title), color = NeonCyanBright, fontFamily = FontFamily.Monospace, fontSize = 14.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.2.sp)
-                    }
-                    Surface(
-                        color = SurfaceMid.copy(alpha = .7f),
-                        shape = RoundedCornerShape(6.dp),
-                        border = BorderStroke(1.dp, NeonCyan.copy(alpha = .4f)),
-                        modifier = Modifier
-                            .pressScale()
-                            .clickable { importLauncher.launch(arrayOf("*/*")) }
-                    ) {
-                        Text(
-                            stringResource(R.string.fx_browser_add_from_device),
-                            color = NeonCyan,
-                            fontFamily = FontFamily.Monospace,
-                            fontSize = 8.sp,
-                            fontWeight = FontWeight.Bold,
-                            letterSpacing = 1.sp,
-                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 5.dp)
-                        )
-                    }
-                    Spacer(Modifier.width(8.dp))
-                    Text(
-                        "✕",
-                        color = TextMuted,
-                        fontSize = 16.sp,
-                        modifier = Modifier.pressScale().clickable(onClick = onDismiss).padding(6.dp)
-                    )
+                    Text(stringResource(R.string.fx_browser_title), Modifier.weight(1f), color = TextPrimary, fontSize = 20.sp, fontWeight = FontWeight.Bold)
+                    IconAction(AppIcons.Close, stringResource(R.string.btn_close), onClick = onDismiss)
                 }
-                Spacer(Modifier.height(8.dp))
-                LazyColumn(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                LazyColumn(Modifier.weight(1f), contentPadding = PaddingValues(end = 8.dp, bottom = 12.dp)) {
                     FxCategory.values().forEach { category ->
-                        val types = FxType.values().filter { it.category == category }
-                        item(key = "cat_${category.name}") {
+                        item(key = category.name) { SectionTitle(categoryName(category)) }
+                        items(FxType.values().filter { it.category == category }, key = { it.name }) { type ->
                             Row(
-                                Modifier.fillMaxWidth().padding(top = 10.dp, bottom = 4.dp),
+                                Modifier
+                                    .fillMaxWidth()
+                                    .clip(RoundedCornerShape(DesignTokens.radiusSmall))
+                                    .clickable(role = Role.Button) { onSelect(type) }
+                                    .padding(vertical = 9.dp),
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
-                                Box(
-                                    Modifier.size(7.dp).background(categoryAccent(category), RoundedCornerShape(2.dp))
-                                )
-                                Spacer(Modifier.width(7.dp))
-                                Text(
-                                    category.displayName,
-                                    color = categoryAccent(category),
-                                    fontFamily = FontFamily.Monospace,
-                                    fontSize = 10.sp,
-                                    fontWeight = FontWeight.Bold,
-                                    letterSpacing = 1.2.sp
-                                )
-                            }
-                        }
-                        items(types, key = { it.name }) { type ->
-                            Surface(
-                                color = SurfaceMid.copy(alpha = .6f),
-                                shape = RoundedCornerShape(DesignTokens.radiusSmall),
-                                border = BorderStroke(1.dp, BorderColor.copy(alpha = .35f)),
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .pressScale()
-                                    .clickable { onSelect(type) }
-                            ) {
-                                Row(Modifier.padding(horizontal = 10.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-                                    Column(Modifier.weight(1f)) {
-                                        Text(
-                                            type.displayName,
-                                            color = TextPrimary,
-                                            fontFamily = FontFamily.Monospace,
-                                            fontSize = 11.sp,
-                                            fontWeight = FontWeight.Bold
-                                        )
-                                        Text(
-                                            type.description,
-                                            color = TextMuted,
-                                            fontSize = 9.sp,
-                                            maxLines = 1
-                                        )
-                                    }
-                                    Text("+", color = categoryAccent(category), fontSize = 16.sp, fontWeight = FontWeight.Bold)
-                                }
-                            }
-                        }
-                    }
-                    // ── Kullanıcının rafındaki efektler (en altta, kategori gibi) ──
-                    item(key = "cat_user_fx") {
-                        Row(
-                            Modifier.fillMaxWidth().padding(top = 10.dp, bottom = 4.dp),
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Box(
-                                Modifier.size(7.dp).background(NeonCyanBright, RoundedCornerShape(2.dp))
-                            )
-                            Spacer(Modifier.width(7.dp))
-                            Text(
-                                stringResource(R.string.fx_browser_your_effects),
-                                color = NeonCyanBright,
-                                fontFamily = FontFamily.Monospace,
-                                fontSize = 10.sp,
-                                fontWeight = FontWeight.Bold,
-                                letterSpacing = 1.2.sp
-                            )
-                        }
-                    }
-                    if (userEffects.isEmpty()) {
-                        item(key = "user_fx_empty") {
-                            Text(
-                                stringResource(R.string.fx_browser_your_effects_empty),
-                                color = TextMuted,
-                                fontFamily = FontFamily.Monospace,
-                                fontSize = 9.sp,
-                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp)
-                            )
-                        }
-                    }
-                    itemsIndexed(userEffects, key = { _, effect -> "user_${effect.id}" }) { index, effect ->
-                        val accent = categoryAccent(effect.type.category)
-                        Surface(
-                            color = SurfaceMid.copy(alpha = .6f),
-                            shape = RoundedCornerShape(DesignTokens.radiusSmall),
-                            border = BorderStroke(1.dp, accent.copy(alpha = if (effect.isEnabled) .45f else .2f)),
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .pressScale()
-                                .clickable { onSelect(effect.type) }
-                        ) {
-                            Row(Modifier.padding(horizontal = 10.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-                                Text(
-                                    stringResource(R.string.fx_slot, index + 1),
-                                    color = accent.copy(alpha = .8f),
-                                    fontFamily = FontFamily.Monospace,
-                                    fontSize = 9.sp
-                                )
-                                Spacer(Modifier.width(10.dp))
                                 Column(Modifier.weight(1f)) {
+                                    Text(readableFxName(type.displayName), color = TextPrimary, fontSize = 16.sp, fontWeight = FontWeight.Bold)
                                     Text(
-                                        effect.type.displayName,
-                                        color = if (effect.isEnabled) TextPrimary else TextMuted,
-                                        fontFamily = FontFamily.Monospace,
-                                        fontSize = 11.sp,
-                                        fontWeight = FontWeight.Bold
-                                    )
-                                    Text(
-                                        effect.type.category.displayName,
-                                        color = TextMuted,
-                                        fontSize = 9.sp,
-                                        maxLines = 1
+                                        descriptions.getOrElse(type.ordinal) { type.description },
+                                        color = TextMuted, fontSize = 14.sp, maxLines = 2, overflow = TextOverflow.Ellipsis
                                     )
                                 }
-                                // Aynı tipten bir kopya daha ekler
-                                Text("+", color = accent, fontSize = 16.sp, fontWeight = FontWeight.Bold)
+                                Icon(AppIcons.Plus, null, Modifier.size(20.dp), tint = Accent)
                             }
                         }
                     }
-                    item { Spacer(Modifier.height(6.dp)) }
                 }
+                ProButton(
+                    stringResource(R.string.fx_browser_add_from_device),
+                    Modifier.fillMaxWidth().padding(end = 8.dp, bottom = 12.dp)
+                ) { importLauncher.launch(arrayOf("*/*")) }
             }
         }
     }

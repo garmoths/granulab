@@ -21,7 +21,7 @@ import androidx.lifecycle.lifecycleScope
 import com.example.granularreport.ui.GranularViewModel
 import com.example.granularreport.analytics.AnalyticsTracker
 import com.example.granularreport.ui.navigation.AppNavigation
-import com.example.granularreport.ui.theme.DeepBlack
+import com.example.granularreport.ui.theme.Ink
 import com.example.granularreport.ui.theme.GranularReportTheme
 import java.io.File
 import java.text.SimpleDateFormat
@@ -62,10 +62,10 @@ class MainActivity : ComponentActivity() {
                 }
                 result.onSuccess {
                     viewModel.reportExportResult(true)
-                    Toast.makeText(this@MainActivity, "Kayıt dışa aktarıldı", Toast.LENGTH_SHORT).show()
+                    Toast.makeText(this@MainActivity, R.string.status_wav_exported, Toast.LENGTH_SHORT).show()
                 }.onFailure {
                     viewModel.reportExportResult(false)
-                    Toast.makeText(this@MainActivity, "Kayıt dışa aktarılamadı", Toast.LENGTH_LONG).show()
+                    Toast.makeText(this@MainActivity, R.string.status_wav_export_failed, Toast.LENGTH_LONG).show()
                 }
             }
         }
@@ -87,7 +87,7 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         setContent {
             GranularReportTheme {
-                Surface(modifier = Modifier.fillMaxSize(), color = DeepBlack) {
+                Surface(modifier = Modifier.fillMaxSize(), color = Ink) {
                     AppNavigation(
                         viewModel = viewModel,
                         onPickWavFile = ::openAudioPicker,

@@ -2,88 +2,69 @@
     <string name="app_name">Granulab</string>
 
     <!-- MainSynthScreen -->
-    <string name="tab_synth">SİNT</string>
-    <string name="tab_grain">TANE</string>
-    <string name="tab_fx">EFEKT</string>
-    <string name="tab_data">VERİ</string>
-    <string name="title_neuro_synth">GRANULAB</string>
-    <string name="no_sample_loaded">Örnek Yok</string>
-    <string name="master_logic">Ana Mantık</string>
-    <string name="source_ready">Kaynak Hazır</string>
-    <string name="awaiting_audio">Ses Bekleniyor</string>
+    <string name="tab_synth">Ses</string>
+    <string name="tab_grain">Pad</string>
+    <string name="tab_fx">Efektler</string>
+    <string name="tab_data">Kütüphane</string>
+    <string name="no_sample_loaded">Ses yüklü değil</string>
     <string name="more_options">Diğer seçenekler</string>
-    <string name="import_sample">ÖRNEK İÇE AKTAR</string>
-    <string name="reset_parameters">PARAMETRELERİ SIFIRLA</string>
-    <string name="export_last_recording">SON KAYDI DIŞA AKTAR</string>
-    <string name="menu_language">DİL</string>
+    <string name="import_sample">Ses içe aktar</string>
+    <string name="reset_parameters">Bütün ayarları sıfırla</string>
+    <string name="export_last_recording">Son kaydı dosyaya kaydet</string>
     <string name="lang_system">Sistem varsayılanı</string>
-    <string name="signal_monitor">Sinyal İzleme</string>
-    <string name="granular_engine">Tanecik Motoru</string>
-    <string name="loop_engine">Döngü Motoru</string>
-    <string name="load_your_sample_cd">Örneğinizi yükleyin</string>
-    <string name="btn_change">DEĞİŞTİR</string>
-    <string name="decoding_audio">SES ÇÖZÜMLENİYOR…</string>
-    <string name="load_your_sample">+  ÖRNEĞİNİZİ YÜKLEYİN</string>
+    <string name="decoding_audio">Ses açılıyor…</string>
+    <string name="load_your_sample">Bir ses yükle</string>
     <string name="supported_formats">WAV · MP3 · FLAC · M4A · AAC · OGG · OPUS</string>
-    <string name="btn_stop">■ DURDUR</string>
-    <string name="btn_play">▶ ÇAL</string>
-    <string name="btn_grain">◉ TANE</string>
-    <string name="btn_loop">○ DÖNGÜ</string>
-    <string name="btn_export">■ AKTAR</string>
-    <string name="btn_rec_wav">● KAYDET WAV</string>
-
-    <!-- ParamsScreen header -->
-    <string name="synth_control">Sint Kontrol</string>
-    <string name="precision_param_matrix">Hassas Parametre Matrisi</string>
-    <string name="dsp_badge">DSP // 01</string>
-    <string name="controls_open">Kontroller Açık</string>
-    <string name="controls_hidden">Kontroller Gizli</string>
+    <string name="btn_stop">Durdur</string>
+    <string name="btn_play">Çal</string>
+    <string name="btn_grain">Tane</string>
+    <string name="btn_loop">Döngü</string>
+    <string name="btn_export">Bitir</string>
+    <string name="btn_rec_wav">Kayıt</string>
 
     <!-- GRAIN section -->
-    <string name="section_grain">TANECİK</string>
-    <string name="param_grain_size">Tane boyutu</string>
+    <string name="param_grain_size">Tane boyu</string>
     <string name="param_density">Yoğunluk</string>
-    <string name="param_max_grains">Maksimum tane</string>
-    <string name="param_wave_spacing">Dalga aralığı</string>
-    <string name="custom_envelope_shape">ÖZEL ZARF ŞEKLİ</string>
+    <string name="param_max_grains">En çok tane</string>
+    <string name="param_wave_spacing">Tane aralığı</string>
+    <string name="custom_envelope_shape">Özel zarf şekli</string>
     <string name="custom_env_hint">Noktaları sürükleyin · Çift dokunuşla ekleyin · Uzun basarak eğri değiştirin · Aşağı sürükleyerek silin</string>
-    <string name="random_distribution">Rasgele Dağılım</string>
-    <string name="dist_uniform">DÜZGÜN</string>
-    <string name="dist_gaussian">GAUSS</string>
+    <string name="random_distribution">Rastgelelik dağılımı</string>
+    <string name="dist_uniform">Düzgün</string>
+    <string name="dist_gaussian">Gauss</string>
     <string name="param_reverse_chance">Ters çalma şansı</string>
     <string name="param_stereo_spread">Stereo yayılım</string>
-    <string name="param_grain_jitter">Süre titremesi</string>
-    <string name="mode_scan">TARA</string>
-    <string name="mode_freeze">DONDUR</string>
+    <string name="param_grain_jitter">Boy oynaması</string>
+    <string name="mode_scan">Tara</string>
+    <string name="mode_freeze">Dondur</string>
 
     <!-- TONE & SPACE section -->
-    <string name="section_tone_space">TON &amp; ALAN</string>
     <string name="param_pitch">Perde</string>
-    <string name="param_spray">Serpme titremesi</string>
-    <string name="param_position_random">Konum rastgeleliği</string>
+    <string name="param_spray">Serpme</string>
+    <string name="param_position_random">Rastgele konum</string>
     <string name="param_pan">Pan</string>
     <string name="pan_center">Orta</string>
-    <string name="param_waveguide">Dalgakılavuzu</string>
+    <string name="param_waveguide">Rezonans</string>
 
     <!-- PITCH ENVELOPE section -->
-    <string name="section_pitch_envelope">PERDE ZARFI</string>
-    <string name="pitch_env_desc">Tane başına üstel sönümlü perde ofseti</string>
+    <string name="section_pitch_envelope">Perde zarfı</string>
+    <string name="pitch_env_desc">Her tane bu kadar tiz başlar, sonra normale iner</string>
     <string name="param_env_amount">Zarf miktarı</string>
     <string name="param_env_decay">Zarf sönümü</string>
 
     <!-- TEMPO SYNC section -->
-    <string name="section_tempo_sync">TEMPO SENKRON</string>
-    <string name="mode_free">SERBEST</string>
-    <string name="mode_sync">SENKRON</string>
+    <string name="section_tempo_sync">Tempo</string>
+    <string name="mode_free">Serbest</string>
+    <string name="mode_sync">Senkron</string>
     <string name="param_bpm">BPM</string>
-    <string name="param_tempo_humanize">Doğallama</string>
-    <string name="param_tempo_swing">Sallanım</string>
+    <string name="param_tempo_humanize">İnsansılık</string>
+    <string name="param_tempo_swing">Swing</string>
 
     <!-- AMP ENVELOPE section -->
-    <string name="section_amp_output">GENLİK ZARFI &amp; ÇIKIŞ</string>
-    <string name="amp_env_desc">ÇAL kapı hücumu · DUR kapı salınımı</string>
-    <string name="param_attack">Hücum</string>
-    <string name="param_release">Salınım</string>
+    <string name="section_amp_output">Giriş ve çıkış</string>
+    <string name="amp_env_desc">Çal ve Durdur\'a basınca sesin nasıl başlayıp bittiği</string>
+    <string name="param_attack">Giriş süresi</string>
+    <string name="param_release">Çıkış süresi</string>
     <string name="param_volume">Ses seviyesi</string>
     <string name="param_playheads">Okuma kafaları</string>
 
@@ -96,203 +77,125 @@
     <string name="lfo_target_size">Boyut</string>
 
     <!-- VOICES section -->
-    <string name="section_voices">SES YOLLARI</string>
-    <string name="voice_on">AÇIK</string>
-    <string name="voice_off">KAPALI</string>
-    <string name="voice_auto_rnd">OTO RASTGELE</string>
-    <string name="voice_fixed">SABİT</string>
-    <string name="voice_locked">KİLİTLİ</string>
-    <string name="voice_unlocked">AÇIK</string>
-    <string name="voice_sample_slot">Örnek slotu</string>
-    <string name="voice_min_minus">MİN −</string>
-    <string name="voice_min_plus">MİN +</string>
-    <string name="voice_max_minus">MAKS −</string>
-    <string name="voice_max_plus">MAKS +</string>
-    <string name="voice_sample_range">Örnek aralığı: %1$d–%2$d</string>
+    <string name="section_voices">Katmanlar</string>
+    <string name="voice_on">Açık</string>
+    <string name="voice_off">Kapalı</string>
+    <string name="voice_auto_rnd">Rastgele</string>
+    <string name="voice_fixed">Sabit</string>
+    <string name="voice_locked">Kilitli</string>
+    <string name="voice_unlocked">Kilitsiz</string>
+    <string name="voice_sample_slot">Ses numarası</string>
+    <string name="voice_min_minus">Min −</string>
+    <string name="voice_min_plus">Min +</string>
+    <string name="voice_max_minus">Maks −</string>
+    <string name="voice_max_plus">Maks +</string>
+    <string name="voice_sample_range">Seçilebilecek sesler: %1$d–%2$d</string>
     <string name="param_level">Seviye</string>
-    <string name="param_voice_pan">Ses panı</string>
-    <string name="param_voice_pitch">Ses perdesi</string>
+    <string name="param_voice_pan">Pan</string>
+    <string name="param_voice_pitch">Perde</string>
     <string name="param_grain_spread">Tane yayılımı</string>
-    <string name="btn_randomize_lane">YOLU RASTGELE</string>
+    <string name="btn_randomize_lane">Rastgele ses seç</string>
     <string name="voice_active">Aktif</string>
     <string name="voice_muted">Sessiz</string>
-    <string name="voice_slot">Slot %1$d</string>
-    <string name="voice_slot_status">Slot %1$d · %2$s</string>
+    <string name="voice_slot_status">Ses %1$d · %2$s</string>
 
     <!-- MACROS section -->
-    <string name="section_macros">MAKROLAR</string>
-    <string name="macros_desc">Tek düğmeyi birden fazla parametreye bağlayın</string>
-    <string name="macro_n">MAKRO %1$d</string>
-    <string name="btn_assign">+ ATAYIN</string>
-    <string name="remove_binding">x</string>
-    <string name="macro_grain_size">Tane Boyutu</string>
+    <string name="section_macros">Makrolar</string>
+    <string name="macros_desc">Tek sürgüyle birkaç ayarı birden değiştir</string>
+    <string name="macro_n">Makro %1$d</string>
+    <string name="btn_assign">Ayar bağla</string>
+    <string name="remove_binding">×</string>
+    <string name="macro_grain_size">Tane boyu</string>
     <string name="macro_density">Yoğunluk</string>
     <string name="macro_pitch">Perde</string>
     <string name="macro_pan">Pan</string>
-    <string name="macro_volume">Ses Seviyesi</string>
+    <string name="macro_volume">Ses seviyesi</string>
     <string name="macro_random">Rastgelelik</string>
     <string name="macro_spray">Serpme</string>
-    <string name="macro_filter_cutoff">Filtre Kesim</string>
-    <string name="macro_delay_mix">Gecikme Karışım</string>
-    <string name="macro_reverb_mix">Yankı Karışım</string>
-    <string name="macro_pitch_env">Perde Zarfi</string>
-    <string name="macro_wave_spacing">Dalga Aralığı</string>
+    <string name="macro_filter_cutoff">Filtre kesim</string>
+    <string name="macro_delay_mix">Gecikme karışım</string>
+    <string name="macro_reverb_mix">Yankı karışım</string>
+    <string name="macro_pitch_env">Perde zarfı</string>
+    <string name="macro_wave_spacing">Tane aralığı</string>
 
     <!-- MIDI section -->
     <string name="section_midi">MIDI</string>
     <string name="midi_desc">MIDI CC eşleştirme ve nota tetikleme</string>
-    <string name="midi_device">CİHAZ</string>
-    <string name="midi_disc">BAĞLANTI KES</string>
-    <string name="midi_conn">BAĞLAN</string>
+    <string name="midi_device">Cihaz</string>
+    <string name="midi_disc">Bağlantı kes</string>
+    <string name="midi_conn">Bağlan</string>
     <string name="midi_no_devices">MIDI cihazı algılanmadı</string>
     <string name="midi_connected">Bağlı: %1$s</string>
-    <string name="midi_learning">DİNLENİYOR… MIDI kontrolcünüzde bir CC düğmesini hareket ettirin</string>
-    <string name="btn_cancel">İPTAL</string>
-    <string name="midi_active_mappings">AKTİF EŞLEŞTİRMELER</string>
-    <string name="btn_del">SİL</string>
-    <string name="btn_clear_all">TÜMÜNÜ TEMİZLE</string>
-    <string name="midi_learn_param">PARAMETRE ÖĞREN</string>
+    <string name="midi_learning">Dinleniyor… MIDI kontrolcünüzde bir CC düğmesini hareket ettirin</string>
+    <string name="btn_cancel">İptal</string>
+    <string name="midi_active_mappings">Aktif eşleştirmeler</string>
+    <string name="btn_del">Sil</string>
+    <string name="btn_clear_all">Tümünü temizle</string>
+    <string name="midi_learn_param">Parametre öğren</string>
     <string name="midi_connect_first">Öğrenme modunu kullanmak için bir MIDI cihazı bağlayın</string>
-    <string name="midi_btn_grain_size">TANE BOYUTU</string>
-    <string name="midi_btn_density">YOĞUNLUK</string>
-    <string name="midi_btn_pitch">PERDE</string>
-    <string name="midi_btn_random">RASTGELE</string>
-    <string name="midi_btn_pan">PAN</string>
-    <string name="midi_btn_volume">SES SEVİYESİ</string>
-    <string name="midi_btn_filter">FİLTRE</string>
-    <string name="midi_btn_delay">GECİKME</string>
-    <string name="midi_btn_reverb">YANKI</string>
-    <string name="midi_cc_mapping">CC%1$d → %2$s</string>
+    <string name="midi_btn_grain_size">Tane boyu</string>
+    <string name="midi_btn_density">Yoğunluk</string>
+    <string name="midi_btn_pitch">Perde</string>
+    <string name="midi_btn_random">Rastgele</string>
+    <string name="midi_btn_pan">Pan</string>
+    <string name="midi_btn_volume">Ses seviyesi</string>
+    <string name="midi_btn_filter">Filtre</string>
+    <string name="midi_btn_delay">Gecikme</string>
+    <string name="midi_btn_reverb">Yankı</string>
 
     <!-- A/B Comparison -->
-    <string name="ab_comparison">A/B KARŞILAŞTIRMA</string>
-    <string name="ab_label">A: Mevcut  vs  B: %1$s</string>
-    <string name="btn_toggle">DEĞİŞTİR</string>
-    <string name="btn_close">KAPAT</string>
-    <string name="btn_comp">KARŞ</string>
-    <string name="btn_a">A</string>
-
-    <!-- PRESETS section -->
-    <string name="section_presets">PRESETLER</string>
-    <string name="btn_save">KAYDET</string>
-    <string name="btn_recall">ÇAĞIR</string>
-    <string name="btn_init">SIFIRLA</string>
-    <string name="btn_load">YÜKLE</string>
+    <string name="btn_close">Kapat</string>
 
     <!-- FxRackScreen -->
-    <string name="fx_signal_chain">SİNYAL ZİNCİRİ</string>
-    <string name="fx_title">Efekt Rafı</string>
-    <string name="fx_dsp_state">DSP Durumu</string>
-    <string name="fx_dsp_active">AKTİF</string>
-    <string name="fx_dsp_idle">BEKLEMEDE</string>
-    <string name="fx_enable_all">TÜMÜNÜ AÇ</string>
-    <string name="fx_bypass_all">TÜMÜNÜ KAPAT</string>
-    <string name="fx_add_effect">+ EFEKT EKLE</string>
-    <string name="fx_reset">SIFIRLA</string>
-    <string name="fx_empty">Raf boş · Devam etmek için efekt ekleyin</string>
-    <string name="fx_slots_used">SLOT %1$d/%2$d</string>
+    <string name="fx_enable_all">Hepsini aç</string>
+    <string name="fx_bypass_all">Hepsini kapat</string>
+    <string name="fx_add_effect">Efekt ekle</string>
+    <string name="fx_reset">Bütün efektleri kaldır</string>
+    <string name="fx_empty">Filtre, gecikme veya yankı ekle. Ses, efektlerden yukarıdan aşağıya geçer.</string>
     <string name="fx_rack_full">Efekt rafı dolu: en fazla %1$d slot</string>
-    <string name="fx_spectrum_analyzer">SPEKTRUM ANALİZÖRÜ · 20Hz–20kHz · dB</string>
-    <string name="fx_browser_title">EFEKT TARAYICI</string>
-    <string name="fx_browser_subtitle">MODÜL SEÇ // 36 TİP</string>
-    <string name="fx_browser_your_effects">EFEKTLERİN</string>
-    <string name="fx_browser_your_effects_empty">RAF BOŞ // EKLEDİĞİN EFEKTLER BURADA LİSTELENİR</string>
-    <string name="fx_browser_add_from_device">CİHAZDAN EKLE</string>
+    <string name="fx_browser_title">Efekt seç</string>
+    <string name="fx_browser_add_from_device">Dosyadan ekle</string>
     <string name="fx_import_done">Dosyadan %1$d efekt eklendi</string>
     <string name="error_fx_import_failed">Efekt dosyası okunamadı. Dosya bozuk veya uyumsuz olabilir.</string>
-    <string name="fx_state_active">AKTİF</string>
-    <string name="fx_state_bypassed">Kapalı</string>
-    <string name="fx_on">AÇIK</string>
-    <string name="fx_off">KAPALI</string>
-    <string name="fx_edit">DÜZENLE</string>
-    <string name="fx_remove">KALDIR</string>
-    <string name="fx_close">KAPAT</string>
-    <string name="fx_slot">EF %02d</string>
-    <string name="fx_cutoff">Kesim</string>
-    <string name="fx_time">Süre</string>
-    <string name="fx_feedback">Geri besleme</string>
-    <string name="fx_decay">Sönüm</string>
-    <string name="fx_rate">Hız</string>
-    <string name="fx_depth">Derinlik</string>
-    <string name="fx_wet_dry">Islak / kuru</string>
-    <string name="fx_master_spectrum">ANA SPEKTRUM</string>
-    <string name="fx_type_filter">FİLTRE</string>
-    <string name="fx_summary_filter">Alçak Geçirgen</string>
-    <string name="fx_type_delay">GECİKME</string>
-    <string name="fx_summary_delay">Yankı</string>
-    <string name="fx_type_reverb">YANKI</string>
-    <string name="fx_summary_reverb">Salon</string>
-    <string name="fx_type_chorus">KORO</string>
-    <string name="fx_summary_chorus">Stereo</string>
-    <string name="fx_type_eq">EQ</string>
-    <string name="fx_summary_eq">Parametrik</string>
-    <string name="fx_reso">Rezonans</string>
-    <string name="fx_damping">Sönümleme</string>
-    <string name="fx_reverb_size">Büyüklük</string>
-    <string name="fx_reverb_pre_delay">Ön Gecikme</string>
-    <string name="fx_reverb_width">Genişlik</string>
-    <string name="fx_eq_low">Bas</string>
-    <string name="fx_eq_mid">Orta</string>
-    <string name="fx_eq_high">Tiz</string>
-    <string name="fx_eq_freq">Frekans</string>
-    <string name="fx_eq_gain">Kazanç</string>
-    <string name="fx_eq_q">Q</string>
+    <string name="fx_on">Açık</string>
+    <string name="fx_off">Kapalı</string>
+    <string name="fx_edit">Düzenle</string>
+    <string name="fx_remove">Kaldır</string>
+    <string name="fx_close">Kapat</string>
 
     <!-- DataLibraryScreen -->
-    <string name="lib_tab_samples">Örnekler</string>
+    <string name="lib_tab_samples">Sesler</string>
     <string name="lib_tab_presets">Presetler</string>
-    <string name="lib_title">Kütüphane</string>
-    <string name="lib_live">Canlı</string>
-    <string name="lib_stopped">Durdu</string>
-    <string name="lib_summary">%1$d ses dosyası · %2$d kayıtlı preset</string>
-    <string name="lib_search_hint">Örnek veya preset adı ara…</string>
+    <string name="lib_search_hint">Ses veya preset ara…</string>
     <string name="lib_loading">Yükleniyor…</string>
-    <string name="lib_add_sound">+ Ses Ekle</string>
-    <string name="lib_waveform_title">Ses Dalgası</string>
-    <string name="lib_waveform_legend">│ Başlangıç   ┋ Aktif tane</string>
-    <string name="lib_spectrum_title">Frekans Spektrumu</string>
-    <string name="lib_spectrum_legend">Bas  →  Tiz</string>
-    <string name="lib_save_preset_title">Preset Kaydet</string>
+    <string name="lib_add_sound">Ses ekle</string>
+    <string name="lib_save_preset_title">Preset kaydet</string>
     <string name="lib_save_preset_prompt">Preset için bir isim gir:</string>
     <string name="lib_save_preset_placeholder">örn. Uzay Yağmuru</string>
     <string name="lib_btn_save">Kaydet</string>
     <string name="lib_btn_cancel">İptal</string>
-    <string name="lib_rename_title">Preset\'i Yeniden Adlandır</string>
-    <string name="lib_channel">Kanal %1$d</string>
+    <string name="lib_rename_title">Preset\'i yeniden adlandır</string>
     <string name="lib_active">Aktif</string>
-    <string name="lib_samples_count">%1$d örnek</string>
     <string name="lib_no_samples_title">Henüz ses dosyası yok</string>
     <string name="lib_no_samples_detail">Telefonundaki WAV, MP3, FLAC veya M4A dosyalarını buraya ekleyerek tanecik motoruna yükleyebilirsin.</string>
-    <string name="lib_add_audio_file">Ses Dosyası Ekle</string>
-    <string name="lib_save_current">💾  Mevcut Ayarları Kaydet</string>
+    <string name="lib_add_audio_file">Ses dosyası ekle</string>
+    <string name="lib_save_current">Şu anki ayarları kaydet</string>
     <string name="lib_no_presets_title">Henüz kayıtlı preset yok</string>
     <string name="lib_no_presets_detail">Sevdiğin bir ses tasarımı yaptıktan sonra üstteki butonla kaydet. Daha sonra buradan geri yükleyebilirsin.</string>
     <string name="lib_btn_load">Yükle</string>
     <string name="lib_btn_delete">Sil</string>
-    <string name="lib_sample_count_k">%1$dK örnek</string>
-    <string name="lib_sample_count_m">%1$.1fM örnek</string>
 
     <!-- XyPadScreen -->
-    <string name="xy_x_mapping">X EŞLEŞTİRME</string>
-    <string name="xy_y_mapping">Y EŞLEŞTİRME</string>
-    <string name="xy_map_grain_size">Tane Boyutu</string>
+    <string name="xy_x_mapping">Yatay</string>
+    <string name="xy_y_mapping">Dikey</string>
+    <string name="xy_map_grain_size">Tane boyu</string>
     <string name="xy_map_density">Yoğunluk</string>
     <string name="xy_map_pitch">Perde</string>
     <string name="xy_map_spray">Serpme</string>
     <string name="xy_map_random">Rastgele</string>
 
-    <!-- JitterVisualizerScreen -->
-    <string name="jitter_active">AKTİF</string>
-    <string name="jitter_total">TOPLAM</string>
-    <string name="jitter_distribution">DAĞILIM</string>
-    <string name="jitter_range">TİTREME ARALIĞI</string>
-    <string name="jitter_std_dev">STD SAPMA (σ)</string>
-    <string name="jitter_algorithm">ALGORİTMA</string>
-    <string name="jitter_box_muller">Box-Muller</string>
-    <string name="jitter_uniform_rng">Düzgün RSG</string>
-
     <!-- ViewModel status messages -->
-    <string name="status_initial">Örneğinizi yükleyin · WAV, MP3, FLAC, M4A, AAC, OGG, OPUS</string>
+    <string name="status_initial">WAV, MP3, FLAC, M4A, AAC, OGG veya OPUS</string>
     <string name="status_playing">Çalıyor</string>
     <string name="status_stopped">Durduruldu</string>
     <string name="status_recording">Kayıt alınıyor</string>
@@ -306,7 +209,7 @@
     <string name="status_engine_failed">Ses motoru başlatılamadı</string>
     <string name="status_loading_files">Ses dosyaları yükleniyor…</string>
     <string name="status_decode_failed">Seçilen dosyalar okunamadı</string>
-    <string name="status_samples_ready">%1$d örnek hazır</string>
+    <string name="status_samples_ready">%1$d ses hazır</string>
     <string name="status_slot_selected">Slot %1$d: %2$s</string>
     <string name="status_preset_saved">\"%1$s\" kaydedildi</string>
     <string name="status_preset_loaded">Preset yüklendi</string>
@@ -320,10 +223,8 @@
     <string name="status_ab_ended">Karşılaştırma sonlandı — orijinal geri yüklendi</string>
     <string name="preset_default_name">Preset %1$d</string>
     <string name="status_bank_loaded">Banka: %1$d Örnek</string>
-    <string name="status_sample_count">%1$d örnek hazır</string>
 
     <!-- Privacy Policy -->
-    <string name="menu_privacy_policy">Gizlilik Politikası</string>
     <string name="privacy_policy_title">Gizlilik Politikası</string>
     <string name="privacy_policy_content">Granulab Gizlilik Politikası
 
@@ -359,37 +260,31 @@ Bu politikayla ilgili sorularınız için: granulab.app@gmail.com</string>
 
     <!-- Settings -->
     <string name="menu_settings">Ayarlar</string>
-    <string name="menu_section_sample">Örnek</string>
-    <string name="menu_section_recording">Kayıt</string>
-    <string name="settings_title">AYARLAR</string>
+    <string name="settings_title">Ayarlar</string>
     <string name="settings_language">Dil</string>
     <string name="settings_about">Hakkında</string>
-    <string name="settings_help">Yardım ve Rehber</string>
-    <string name="settings_feedback">Geri Bildirim Gönder</string>
-    <string name="settings_privacy">Gizlilik Politikası</string>
+    <string name="settings_help">Başlangıç rehberi</string>
+    <string name="settings_feedback">Geri bildirim gönder</string>
+    <string name="settings_privacy">Gizlilik politikası</string>
     <string name="settings_version">Sürüm</string>
     <string name="settings_about_desc">Android için profesyonel granüler sentezleyici</string>
-    <string name="settings_help_desc">Başlangıç rehberini tekrar göster</string>
+    <string name="settings_help_desc">Dört adımlık tanıtımı yeniden aç</string>
     <string name="settings_feedback_desc">Hata bildirin veya önerilerde bulunun</string>
     <string name="settings_feedback_subject">Granulab Geri Bildirim</string>
-    <string name="settings_feedback_email">granulab.app@gmail.com</string>
     <string name="settings_no_email_app">E-posta uygulaması bulunamadı</string>
 
     <!-- Share -->
-    <string name="btn_share">PAYLAŞ</string>
+    <string name="btn_share">Son kaydı paylaş</string>
     <string name="share_title">Kaydı paylaş</string>
     <string name="share_no_recording">Paylaşılacak kayıt yok</string>
 
     <!-- Undo/Redo -->
-    <string name="btn_undo">↩</string>
-    <string name="btn_redo">↪</string>
     <string name="status_undo">Geri al</string>
     <string name="status_redo">Yinele</string>
     <string name="status_nothing_to_undo">Geri alınacak işlem yok</string>
     <string name="status_nothing_to_redo">Yinelenecek işlem yok</string>
 
     <!-- Error Dialog -->
-    <string name="error_dialog_title">Hata</string>
     <string name="error_dialog_dismiss">Tamam</string>
     <string name="error_engine_title">Ses Motoru Hatası</string>
     <string name="error_engine_body">Ses motoru başlatılamadı. Diğer ses uygulamalarını kapatıp tekrar deneyin.</string>
@@ -405,14 +300,11 @@ Bu politikayla ilgili sorularınız için: granulab.app@gmail.com</string>
 
     <!-- Preset Sharing -->
     <string name="share_preset_title">Preset paylaş</string>
-    <string name="share_preset">PRESET PAYLAŞ</string>
-    <string name="import_preset">PRESET İÇE AKTAR</string>
+    <string name="share_preset">Preset paylaş</string>
+    <string name="import_preset">Preset içe aktar</string>
     <string name="status_preset_imported">Preset \"%1$s\" içe aktarıldı</string>
 
     <!-- Presets Screen -->
-    <string name="presets_title">PRESETLER</string>
-    <string name="presets_factory_section">Hazır Presetler</string>
-    <string name="presets_user_section">Presetlerim</string>
     <string name="fp_desc_ambient_cloud">Yumuşak Gaussian tanelerle geniş, ağır nefes alan pad bulutu</string>
     <string name="fp_desc_shimmer_halo">Yoğun ve havadar tanelerle bir oktav yukarı parıltı katmanı</string>
     <string name="fp_desc_dark_drift">Bir oktav aşağı, uzun ters tanelerle karanlık ambiyans</string>
@@ -420,27 +312,142 @@ Bu politikayla ilgili sorularınız için: granulab.app@gmail.com</string>
     <string name="fp_desc_pulse_gate">Tempoya kilitli ritmik gate, sıkı atak</string>
     <string name="fp_desc_frozen_texture">Donmuş pozisyon, kalın spektral doku duvarı</string>
 
-    <!-- Factory Samples -->
-    <string name="factory_loading">Fabrika sesleri yükleniyor…</string>
-    <string name="factory_loaded">Fabrika ses paketi yüklendi</string>
-
-    <!-- Billing / Pro -->
-    <string name="upgrade_pro">PRO\'YA YÜKSELT</string>
-    <string name="pro_badge">PRO</string>
-    <string name="pro_feature_locked">Bu özellik Granulab Pro gerektirir</string>
-    <string name="pro_features_title">Granulab Pro</string>
-    <string name="pro_features_desc">Sınırsız içe aktarma, tüm efektler, preset paylaşımı ve kayıt dışa aktarmayı açın.</string>
-
     <!-- Onboarding -->
-    <string name="onboarding_skip">ATLA</string>
-    <string name="onboarding_next">İLERİ</string>
-    <string name="onboarding_start">BAŞLA</string>
-    <string name="onboarding_title_1">Granulab\'a Hoş Geldiniz</string>
-    <string name="onboarding_desc_1">Herhangi bir ses dosyasını çarpıcı dokulara, pad\'lere ve ses manzaralarına dönüştüren profesyonel bir granüler sentezleyici.</string>
-    <string name="onboarding_title_2">Sesinizi Yükleyin</string>
-    <string name="onboarding_desc_2">Cihazınızdan herhangi bir ses dosyası (WAV, MP3, FLAC, OGG) içe aktarın. Granüler motor onu şekillendirebileceğiniz küçük taneciklere böler.</string>
-    <string name="onboarding_title_3">Taneciklerinizi Şekillendirin</string>
-    <string name="onboarding_desc_3">Tane boyutu, yoğunluk, perde ve spray\'i kontrol edin. Benzersiz tane pencereleri tasarlamak için özel zarf düzenleyicisini kullanın. Reverb, delay ve chorus gibi efektler ekleyin.</string>
-    <string name="onboarding_title_4">Performans ve Dışa Aktarma</string>
-    <string name="onboarding_desc_4">Gerçek zamanlı performans için XY pad\'i kullanın. Dokunsal kontrol için MIDI denetleyicileri bağlayın. Yaratımınızı kaydedin ve WAV olarak dışa aktarın.</string>
+    <string name="onboarding_skip">Atla</string>
+    <string name="onboarding_next">İleri</string>
+    <string name="onboarding_start">Başla</string>
+    <string name="onboarding_title_1">Granulab\'a hoş geldin</string>
+    <string name="onboarding_desc_1">Sesi tane denen minik parçalara bölüp çalar; her sesten doku, pad ve ritim çıkarırsın.</string>
+    <string name="onboarding_title_2">Bir sesle başla</string>
+    <string name="onboarding_desc_2">Hazır sesler çalmaya hazır. Kütüphane\'den kendi WAV, MP3, FLAC veya OGG dosyanı da ekleyebilirsin.</string>
+    <string name="onboarding_title_3">Taneleri şekillendir</string>
+    <string name="onboarding_desc_3">Çalınacak bölümü dalganın üstündeki tutamaçlarla seç. Alttaki çubukları sürükleyerek tane boyunu, yoğunluğu ve perdeyi değiştir.</string>
+    <string name="onboarding_title_4">Çal ve kaydet</string>
+    <string name="onboarding_desc_4">Pad\'de birkaç ayarı aynı anda oynat, efekt ekle, sonra Kaydet\'e basıp WAV olarak sakla.</string>
+
+    <!-- Interface refresh -->
+    <string name="group_grain">Tane</string>
+    <string name="group_tone">Ton</string>
+    <string name="group_motion">Hareket</string>
+    <string name="group_control">Kontrol</string>
+    <string name="section_grain_shape">Şekil ve dağılım</string>
+    <string name="window_hann">Hann</string>
+    <string name="window_gaussian">Gauss</string>
+    <string name="window_triangle">Üçgen</string>
+    <string name="window_tukey">Tukey</string>
+    <string name="window_custom">Özel</string>
+    <string name="open_library">Kütüphaneyi aç</string>
+    <string name="waveform_description">Ses dalgası. Döngü yüzde %1$d ile %2$d arası</string>
+    <string name="voice_name">Katman %1$d</string>
+    <string name="voice_mode_single">Tek</string>
+    <string name="voice_mode_dual">İki</string>
+    <string name="voice_mode_quad">Dört</string>
+    <string name="env_triangle">Üçgen</string>
+    <string name="env_pluck">Tel</string>
+    <string name="env_swell">Kabarma</string>
+    <string name="env_gate">Kapı</string>
+    <string name="env_ramp_up">Yükselen</string>
+    <string name="env_ramp_down">Alçalan</string>
+    <string name="fx_cat_filter">EQ ve filtreler</string>
+    <string name="fx_cat_time">Gecikme ve yankı</string>
+    <string name="fx_cat_modulation">Modülasyon</string>
+    <string name="fx_cat_distortion">Bozma ve lo-fi</string>
+    <string name="fx_cat_dynamics">Dinamik</string>
+    <string name="fx_cat_utility">Stereo ve yardımcı</string>
+    <string name="fx_empty_title">Henüz efekt yok</string>
+    <string name="fx_move_up">Yukarı taşı</string>
+    <string name="fx_move_down">Aşağı taşı</string>
+    <string name="lib_sample_details">No %1$d · %2$s · %3$s kHz</string>
+    <string name="lib_delete_title">“%1$s” silinsin mi?</string>
+    <string name="lib_delete_body">Bu preset geri getirilemez.</string>
+    <string name="btn_back">Geri</string>
+    <!-- Same order as FxType -->
+    <string-array name="fx_descriptions">
+        <item>3 bantlı ekolayzer</item>
+        <item>Tizleri kısar, rezonanslı</item>
+        <item>Basları kısar, rezonanslı</item>
+        <item>Yalnızca bir frekans bölgesini geçirir</item>
+        <item>Dar bir frekans bölgesini siler</item>
+        <item>Tek ayarla bas–tiz dengesi</item>
+        <item>Belirli bir notada çınlayan filtre</item>
+        <item>Sesin şiddetine göre açılan wah</item>
+        <item>Sesli harfler arasında gezen filtre (A-E-I-O-U)</item>
+        <item>Stereo yankı tekrarı</item>
+        <item>Sağ ve sol arasında gidip gelen gecikme</item>
+        <item>Salon yankısı</item>
+        <item>80\'ler tarzı kesilen yankı</item>
+        <item>Sesi kalınlaştıran stereo koro</item>
+        <item>Uçak sesi gibi süpürme</item>
+        <item>4 aşamalı faz kaydırma</item>
+        <item>Gerçek perde titreşimi</item>
+        <item>Ses seviyesi titreşimi</item>
+        <item>Sesi sağ–sol gezdirir</item>
+        <item>Metalik, çan gibi tonlar</item>
+        <item>Sıcak, yumuşak bozma</item>
+        <item>Sert bozma</item>
+        <item>Eski usul fuzz</item>
+        <item>Hafif bant doygunluğu</item>
+        <item>Bit derinliğini düşürür</item>
+        <item>Örnekleme hızını düşürür</item>
+        <item>Dalgayı katlayarak zenginleştirir</item>
+        <item>Tizlere parlaklık ekler</item>
+        <item>Telefon sesi ve kırılma</item>
+        <item>Yüksek ile alçak sesleri yaklaştırır</item>
+        <item>Sesin tavanı aşmasını engeller</item>
+        <item>Sessiz kısımlardaki gürültüyü keser</item>
+        <item>Ritmik aç–kapa</item>
+        <item>Stereo genişliği</item>
+        <item>Küçük gecikmeyle genişletme</item>
+        <item>Seviye ve pan</item>
+    </string-array>
+    <!-- CATALOGUE NAME|shown name -->
+    <string-array name="fx_param_labels">
+        <item>LOW FREQ|Bas frekansı</item>
+        <item>LOW GAIN|Bas kazancı</item>
+        <item>MID FREQ|Orta frekans</item>
+        <item>MID GAIN|Orta kazanç</item>
+        <item>MID Q|Orta genişlik</item>
+        <item>HIGH FREQ|Tiz frekansı</item>
+        <item>HIGH GAIN|Tiz kazancı</item>
+        <item>MIX|Karışım</item>
+        <item>CUTOFF|Kesim</item>
+        <item>RESO|Rezonans</item>
+        <item>FREQ|Frekans</item>
+        <item>CENTER|Merkez</item>
+        <item>TILT|Eğim</item>
+        <item>FEEDBACK|Geri besleme</item>
+        <item>SENS|Hassasiyet</item>
+        <item>BASE|Taban</item>
+        <item>RANGE|Aralık</item>
+        <item>VOWEL|Sesli harf</item>
+        <item>TIME|Süre</item>
+        <item>WIDTH|Genişlik</item>
+        <item>DECAY|Sönüm</item>
+        <item>DAMPING|Sönümleme</item>
+        <item>SIZE|Büyüklük</item>
+        <item>PRE-DELAY|Ön gecikme</item>
+        <item>HOLD|Tutma</item>
+        <item>RATE|Hız</item>
+        <item>DEPTH|Derinlik</item>
+        <item>SHAPE|Şekil</item>
+        <item>DRIVE|Bozma</item>
+        <item>TONE|Ton</item>
+        <item>AMOUNT|Miktar</item>
+        <item>DOWNSAMPLE|Azaltma</item>
+        <item>THRESHOLD|Eşik</item>
+        <item>RATIO|Oran</item>
+        <item>ATTACK|Giriş süresi</item>
+        <item>RELEASE|Çıkış süresi</item>
+        <item>MAKEUP|Telafi</item>
+        <item>CEILING|Tavan</item>
+        <item>SMOOTH|Yumuşatma</item>
+        <item>DELAY|Gecikme</item>
+        <item>GAIN|Kazanç</item>
+        <item>BITS|Bit derinliği</item>
+        <item>PAN|Pan</item>
+        <item>Q|Bant darlığı</item>
+    </string-array>
+    <string name="status_undone">Geri alındı</string>
+    <string name="status_redone">Yinelendi</string>
+    <string name="settings_help_section">Yardım</string>
 </resources>

@@ -455,4 +455,158 @@ class GranularViewModelTest {
         viewModel.resetFxRack()
         assertTrue("Reset sonrası rack boş olmalı", viewModel.fxEffects.value.isEmpty())
     }
+
+    private fun loadSounds(count: Int = 2) = viewModel.onMultipleAudioLoaded(
+        List(count) { AudioLoadResult(FloatArray(4000) { i -> if (i == 1234) -.9f else 0f }, 1000 * (it + 1), "sound$it") }
+    )
+
+    @Test
+    fun `undo and redo restore every kind of setting`() {
+        viewModel.setMaxGrains(40f)
+        viewModel.undo()
+        assertEquals(8f, viewModel.maxGrains.value)
+        assertTrue(viewModel.canRedo.value)
+        viewModel.redo()
+        assertEquals(40f, viewModel.maxGrains.value)
+
+        viewModel.addFxEffect(FxType.DELAY)
+        viewModel.undo()
+        assertTrue(viewModel.fxEffects.value.isEmpty())
+        assertEquals(40f, viewModel.maxGrains.value)
+    }
+
+    @Test
+    fun `redo survives the delayed checkpoint that follows an undo`() {
+        viewModel.setPitch(5f)
+        testDispatcher.scheduler.advanceUntilIdle()
+        assertTrue(viewModel.canUndo.value)
+        viewModel.undo()
+        testDispatcher.scheduler.advanceUntilIdle()
+        assertTrue(viewModel.canRedo.value)
+        viewModel.redo()
+        assertEquals(5f, viewModel.pitch.value)
+    }
+
+    @Test
+    fun `macros move the setting on screen in its own scale`() {
+        viewModel.addMacroBinding(0, NativeAudioEngine.PARAM_RANDOMIZATION, "random", 0f, 100f)
+        viewModel.setMacroValue(0, .7f)
+        assertEquals(7f, viewModel.random.value, .001f)
+        verify { NativeAudioEngine.setParameter(NativeAudioEngine.PARAM_RANDOMIZATION, match { kotlin.math.abs(it - 70f) < .01f }) }
+    }
+
+    @Test
+    fun `binding a macro does not change the sound`() {
+        viewModel.setPitch(12f)
+        viewModel.addMacroBinding(1, NativeAudioEngine.PARAM_PITCH, "pitch", -24f, 24f)
+        assertEquals(12f, viewModel.pitch.value)
+        assertEquals(.75f, viewModel.macroValues.value[1], .001f)
+    }
+
+    @Test
+    fun `effect controls update the effect in the rack and add it when missing`() {
+        viewModel.addMacroBinding(0, NativeAudioEngine.PARAM_DELAY_MIX, "delay", 0f, 1f)
+        assertEquals(FxType.DELAY, viewModel.fxEffects.value.single().type)
+        viewModel.applyParameter(NativeAudioEngine.PARAM_DELAY_MIX, .9f)
+        assertEquals(.9f, viewModel.fxEffects.value.single().params["mix"])
+        verify { NativeAudioEngine.setFxSlotParam(0, 2, .9f) }
+    }
+
+    @Test
+    fun `reset restores tempo, envelope and pad settings and turns grains on`() {
+        viewModel.toggleGranularEngine()
+        viewModel.setBpm(90f)
+        viewModel.setTempoSyncEnabled(true)
+        viewModel.setPitchEnvAmount(12f)
+        viewModel.setDurationJitter(.5f)
+        viewModel.setXMapping(3)
+        viewModel.resetToDefault()
+
+        assertTrue(viewModel.isGranularEnabled.value)
+        assertEquals(120f, viewModel.bpm.value)
+        assertFalse(viewModel.tempoSyncEnabled.value)
+        assertEquals(0f, viewModel.pitchEnvAmount.value)
+        assertEquals(.15f, viewModel.durationJitter.value)
+        assertEquals(0, viewModel.xMapping.value)
+    }
+
+    @Test
+    fun `saving under a used name keeps both presets`() {
+        viewModel.setPitch(1f)
+        viewModel.saveCurrentPreset("Uzay Yağmuru")
+        viewModel.setPitch(2f)
+        viewModel.saveCurrentPreset("Uzay Yağmuru")
+        viewModel.loadPresetByName("Uzay Yağmuru")
+        assertEquals(1f, viewModel.pitch.value)
+        viewModel.loadPresetByName("Uzay Yağmuru 2")
+        assertEquals(2f, viewModel.pitch.value)
+
+        viewModel.renamePreset("Uzay Yağmuru 2", "uzay yağmuru")
+        viewModel.loadPresetByName("Uzay Yağmuru")
+        assertEquals(1f, viewModel.pitch.value)
+    }
+
+    @Test
+    fun `preset names cannot leave the preset folder`() {
+        viewModel.saveCurrentPreset("../../evil")
+        assertTrue(viewModel.presetList.value.any { it.name.endsWith("evil") && '/' !in it.name })
+    }
+
+    @Test
+    fun `comparison switches back to the original on the first press`() {
+        viewModel.setPitch(3f)
+        viewModel.saveCurrentPreset("other")
+        viewModel.setPitch(-7f)
+        viewModel.startComparison("other")
+        assertEquals(3f, viewModel.pitch.value)
+        viewModel.toggleAB()
+        assertEquals(-7f, viewModel.pitch.value)
+    }
+
+    @Test
+    fun `a failed export is reported as failed`() {
+        every { mockApplication.getString(any<Int>()) } answers { "text" + firstArg<Int>() }
+        viewModel.reportExportResult(false)
+        assertEquals("text" + com.example.granularreport.R.string.status_wav_export_failed, viewModel.statusMessage.value)
+    }
+
+    @Test
+    fun `waveform keeps a single loud sample`() {
+        val samples = FloatArray(100_000).also { it[12_345] = -.8f }
+        val peaks = waveformPeaks(samples)
+        assertEquals(1000, peaks.size)
+        assertEquals(.8f, peaks[123])
+        assertEquals(3, waveformPeaks(FloatArray(3)).size)
+        assertEquals(0, waveformPeaks(FloatArray(0)).size)
+    }
+
+    @Test
+    fun `a preset shows the waveform of the sound it plays`() {
+        loadSounds()
+        val preset = viewModel.capturePreset()
+        val first = viewModel.waveformData.value
+        viewModel.selectSampleSlot(2)
+        assertTrue(first !== viewModel.waveformData.value)
+        viewModel.applyPreset(preset)
+        assertTrue(first === viewModel.waveformData.value)
+    }
+
+    @Test
+    fun `releasing the last MIDI key stops only what a key started`() {
+        every { NativeAudioEngine.startEngine() } returns true
+        every { NativeAudioEngine.stopEngine() } returns Unit
+        loadSounds()
+        viewModel.onMidiNoteOn(60, 127)
+        viewModel.onMidiNoteOn(64, 127)
+        viewModel.onMidiNoteOff(60)
+        assertTrue(viewModel.isPlaying.value)
+        viewModel.onMidiNoteOff(64)
+        assertFalse(viewModel.isPlaying.value)
+
+        viewModel.togglePlay()
+        viewModel.onMidiNoteOn(60, 127)
+        viewModel.onMidiNoteOff(60)
+        assertTrue(viewModel.isPlaying.value)
+        viewModel.togglePlay()
+    }
 }

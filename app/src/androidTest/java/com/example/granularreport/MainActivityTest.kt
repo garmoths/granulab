@@ -1,31 +1,45 @@
 package com.example.granularreport
 
+import android.content.Context
+import androidx.annotation.StringRes
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
+import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
-import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.performClick
+import androidx.test.platform.app.InstrumentationRegistry
 import org.junit.Rule
 import org.junit.Test
+import org.junit.rules.ExternalResource
 
 class MainActivityTest {
-    @get:Rule
+    /** The first start shows the introduction; these tests are about the main screen. */
+    @get:Rule(order = 0)
+    val skipOnboarding = object : ExternalResource() {
+        override fun before() {
+            InstrumentationRegistry.getInstrumentation().targetContext
+                .getSharedPreferences("app_settings", Context.MODE_PRIVATE)
+                .edit().putBoolean("onboarding_complete", true).commit()
+        }
+    }
+
+    @get:Rule(order = 1)
     val composeRule = createAndroidComposeRule<MainActivity>()
+
+    private fun text(@StringRes id: Int) = composeRule.activity.getString(id)
 
     @Test
     fun primaryControlsAndTabsAreReachable() {
-        composeRule.onNodeWithText("LOAD YOUR SAMPLE").assertIsDisplayed()
-        composeRule.onNodeWithText("▶ PLAY").assertIsDisplayed()
-        composeRule.onNodeWithText("SYNTH").assertIsDisplayed()
+        composeRule.onNodeWithContentDescription(text(R.string.btn_play)).assertIsDisplayed()
+        composeRule.onNodeWithText(text(R.string.btn_rec_wav)).assertIsDisplayed()
 
-        composeRule.onNodeWithText("GRAIN").performClick()
-        composeRule.onNodeWithText("X MAPPING").assertIsDisplayed()
+        composeRule.onNodeWithText(text(R.string.tab_grain)).performClick()
+        composeRule.onNodeWithText(text(R.string.xy_x_mapping)).assertIsDisplayed()
 
-        composeRule.onNodeWithText("FX").performClick()
-        composeRule.onNodeWithText("FX RACK").assertIsDisplayed()
+        composeRule.onNodeWithText(text(R.string.tab_fx)).performClick()
+        composeRule.onNodeWithText(text(R.string.fx_add_effect)).assertIsDisplayed()
 
-        composeRule.onNodeWithText("DATA").performClick()
-        composeRule.onNodeWithText("SAMPLE LIBRARY").assertIsDisplayed()
-        composeRule.onNodeWithText("IMPORT SAMPLE").assertIsDisplayed()
+        composeRule.onNodeWithText(text(R.string.tab_data)).performClick()
+        composeRule.onNodeWithText(text(R.string.lib_add_sound)).assertIsDisplayed()
     }
 }

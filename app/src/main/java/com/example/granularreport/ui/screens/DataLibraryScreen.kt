@@ -1,5 +1,11 @@
 package com.example.granularreport.ui.screens
 
+import com.example.granularreport.ui.components.Segmented
+import com.example.granularreport.ui.components.IconAction
+import com.example.granularreport.ui.components.AppIcons
+import androidx.compose.material3.Icon
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.ui.draw.clip
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.spring
@@ -42,8 +48,6 @@ import com.example.granularreport.ui.SampleBankEntry
 import com.example.granularreport.ui.components.ButtonTier
 import com.example.granularreport.ui.components.DesignTokens
 import com.example.granularreport.ui.components.ProButton
-import com.example.granularreport.ui.components.neonPulse
-import com.example.granularreport.ui.components.pressScale
 import com.example.granularreport.ui.theme.*
 import java.text.DateFormat
 import java.util.Date
@@ -103,28 +107,16 @@ fun DataLibraryScreen(
     Column(
         Modifier
             .fillMaxSize()
-            .background(DeepBlack.copy(alpha = .74f))
             .padding(horizontal = 12.dp)
     ) {
-        // ── Header ──────────────────────────────────────────────────────────
-        Row(
-            Modifier.fillMaxWidth().padding(top = 12.dp, bottom = 8.dp),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            Column(Modifier.weight(1f)) {
-                Text(
-                    stringResource(R.string.lib_title),
-                    color = NeonCyanBright,
-                    fontSize = 17.sp,
-                    fontWeight = FontWeight.Bold
-                )
-                Text(
-                    stringResource(R.string.lib_summary, sampleBank.size, presets.size),
-                    color = TextMuted,
-                    fontSize = 11.sp
-                )
-            }
-        }
+        Spacer(Modifier.height(10.dp))
+        Segmented(
+            options = listOf(tabSamplesLabel, tabPresetsLabel),
+            selected = selectedTab.ordinal,
+            role = Role.Tab
+        ) { selectedTab = LibraryTab.values()[it] }
+
+        Spacer(Modifier.height(8.dp))
 
         // ── Arama Kutusu ────────────────────────────────────────────────────
         OutlinedTextField(
@@ -133,37 +125,20 @@ fun DataLibraryScreen(
             modifier = Modifier.fillMaxWidth(),
             singleLine = true,
             placeholder = {
-                Text(stringResource(R.string.lib_search_hint), fontSize = 13.sp, color = TextMuted)
+                Text(stringResource(R.string.lib_search_hint), fontSize = 15.sp, color = TextMuted)
             },
-            leadingIcon = { Text("⌕", color = NeonCyan, fontSize = 20.sp) },
+            leadingIcon = { Icon(AppIcons.Search, contentDescription = null, tint = TextMuted, modifier = Modifier.size(20.dp)) },
             colors = OutlinedTextFieldDefaults.colors(
-                focusedBorderColor = NeonCyan,
-                unfocusedBorderColor = BorderColor,
+                focusedBorderColor = Accent,
+                unfocusedBorderColor = SurfaceLight,
                 focusedContainerColor = SurfaceDark.copy(alpha = .85f),
                 unfocusedContainerColor = SurfaceDark.copy(alpha = .85f),
-                cursorColor = NeonPink
+                cursorColor = TextPrimary
             ),
-            shape = RoundedCornerShape(8.dp)
+            shape = RoundedCornerShape(DesignTokens.radiusMedium)
         )
 
         Spacer(Modifier.height(8.dp))
-
-        // ── Tab Bar ──────────────────────────────────────────────────────────
-        Row(
-            Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(6.dp),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            LibraryTab.values().forEach { tab ->
-                LibraryTabButton(
-                    label = if (tab == LibraryTab.SAMPLES) tabSamplesLabel else tabPresetsLabel,
-                    selected = selectedTab == tab,
-                    modifier = Modifier.weight(1f)
-                ) { selectedTab = tab }
-            }
-        }
-
-        Spacer(Modifier.height(6.dp))
 
         // ── İçerik ──────────────────────────────────────────────────────────
         AnimatedContent(
@@ -194,39 +169,6 @@ fun DataLibraryScreen(
     }
 }
 
-// ── Tab Butonu ─────────────────────────────────────────────────────────────
-@Composable
-private fun LibraryTabButton(
-    label: String,
-    selected: Boolean,
-    modifier: Modifier = Modifier,
-    onClick: () -> Unit
-) {
-    Surface(
-        modifier = modifier
-            .height(42.dp)
-            .neonPulse(NeonCyan, enabled = selected, cornerRadius = DesignTokens.radiusMedium)
-            .pressScale(),
-        color = if (selected) NeonCyan.copy(alpha = .14f) else SurfaceMid.copy(alpha = 0.6f),
-        border = BorderStroke(1.dp, if (selected) NeonCyan.copy(alpha = 0.7f) else BorderColor.copy(alpha = 0.4f)),
-        shape = RoundedCornerShape(DesignTokens.radiusMedium),
-        shadowElevation = if (selected) 4.dp else 0.dp
-    ) {
-        Box(
-            Modifier.fillMaxSize().clickable(role = Role.Tab, onClick = onClick),
-            contentAlignment = Alignment.Center
-        ) {
-            Text(
-                label,
-                color = if (selected) NeonCyanBright else TextMuted,
-                fontSize = 12.sp,
-                fontWeight = if (selected) FontWeight.Bold else FontWeight.Normal,
-                fontFamily = FontFamily.Monospace
-            )
-        }
-    }
-}
-
 // ── Preset İsmi / Rename Dialog ────────────────────────────────────────────
 @Composable
 private fun PresetNameDialog(
@@ -253,7 +195,7 @@ private fun PresetNameDialog(
                 Text(
                     stringResource(R.string.lib_save_preset_prompt),
                     color = TextMuted,
-                    fontSize = 12.sp
+                    fontSize = 14.sp
                 )
                 Spacer(Modifier.height(10.dp))
                 OutlinedTextField(
@@ -263,17 +205,17 @@ private fun PresetNameDialog(
                         .fillMaxWidth()
                         .focusRequester(focusRequester),
                     singleLine = true,
-                    placeholder = { Text(stringResource(R.string.lib_save_preset_placeholder), color = TextMuted, fontSize = 13.sp) },
+                    placeholder = { Text(stringResource(R.string.lib_save_preset_placeholder), color = TextMuted, fontSize = 15.sp) },
                     colors = OutlinedTextFieldDefaults.colors(
-                        focusedBorderColor = NeonCyan,
-                        unfocusedBorderColor = BorderColor,
+                        focusedBorderColor = Accent,
+                        unfocusedBorderColor = SurfaceLight,
                         focusedContainerColor = SurfaceMid,
                         unfocusedContainerColor = SurfaceMid,
-                        cursorColor = NeonCyan,
+                        cursorColor = Accent,
                         focusedTextColor = TextPrimary,
                         unfocusedTextColor = TextPrimary
                     ),
-                    shape = RoundedCornerShape(8.dp),
+                    shape = RoundedCornerShape(DesignTokens.radiusMedium),
                     keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
                     keyboardActions = KeyboardActions(
                         onDone = { if (textField.text.isNotBlank()) onConfirm(textField.text.trim()) }
@@ -285,8 +227,8 @@ private fun PresetNameDialog(
             Button(
                 onClick = { if (textField.text.isNotBlank()) onConfirm(textField.text.trim()) },
                 enabled = textField.text.isNotBlank(),
-                colors = ButtonDefaults.buttonColors(containerColor = NeonCyan, contentColor = DeepBlack),
-                shape = RoundedCornerShape(8.dp)
+                colors = ButtonDefaults.buttonColors(containerColor = Accent, contentColor = Ink),
+                shape = RoundedCornerShape(DesignTokens.radiusMedium)
             ) {
                 Text(confirmLabel, fontWeight = FontWeight.Bold)
             }
@@ -315,7 +257,6 @@ private fun SampleList(
 ) {
     if (samples.isEmpty()) {
         LibraryEmptyState(
-            icon = "🎵",
             title = stringResource(R.string.lib_no_samples_title),
             detail = stringResource(R.string.lib_no_samples_detail),
             action = stringResource(R.string.lib_add_audio_file),
@@ -330,68 +271,43 @@ private fun SampleList(
     ) {
         // Ses ekle butonu
         item {
-            Button(
-                onClick = onImportSample,
+            ProButton(
+                label = stringResource(if (isLoading) R.string.lib_loading else R.string.lib_add_sound),
+                modifier = Modifier.fillMaxWidth(),
+                tier = ButtonTier.PRIMARY,
                 enabled = !isLoading,
-                modifier = Modifier.fillMaxWidth().height(48.dp).pressScale(enabled = !isLoading),
-                colors = ButtonDefaults.buttonColors(containerColor = NeonCyan, contentColor = DeepBlack),
-                shape = RoundedCornerShape(8.dp)
-            ) {
-                Text(
-                    if (isLoading) stringResource(R.string.lib_loading) else stringResource(R.string.lib_add_sound),
-                    fontSize = 13.sp,
-                    fontWeight = FontWeight.Bold
-                )
-            }
+                icon = AppIcons.Plus,
+                onClick = onImportSample
+            )
         }
         items(samples, key = { it.slot }) { sample ->
             val isActive = sample.slot == activeSlot
-            Surface(
-                color = SurfaceDark.copy(alpha = .92f),
-                border = BorderStroke(1.dp, if (isActive) NeonCyan.copy(alpha = .65f) else Color.White.copy(alpha = .08f)),
-                shape = RoundedCornerShape(8.dp),
-                modifier = Modifier
-                    .animateItemPlacement(spring(stiffness = Spring.StiffnessMediumLow))
-                    .neonPulse(NeonCyan, enabled = isActive, cornerRadius = 8.dp)
-                    .pressScale()
-                    .clickable(role = Role.Button) { onSelect(sample.slot) }
+            Row(
+                Modifier
+                    .animateItemPlacement()
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(DesignTokens.radiusMedium))
+                    .background(if (isActive) SurfaceMid else SurfaceDark)
+                    .selectable(selected = isActive, role = Role.RadioButton) { onSelect(sample.slot) }
+                    .padding(horizontal = 14.dp, vertical = 11.dp),
+                verticalAlignment = Alignment.CenterVertically
             ) {
-                Row(
-                    Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 12.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Box(
-                        Modifier.size(38.dp).background(NeonCyan.copy(alpha = .09f), RoundedCornerShape(8.dp)),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Text("≋", color = NeonCyan, fontSize = 20.sp, fontWeight = FontWeight.Bold)
-                    }
-                    Spacer(Modifier.width(12.dp))
-                    Column(Modifier.weight(1f)) {
-                        Text(
-                            sample.fileName,
-                            color = TextPrimary,
-                            fontSize = 13.sp,
-                            fontWeight = FontWeight.SemiBold,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
-                        )
-                        Text(
-                            stringResource(R.string.lib_channel, sample.slot + 1) + "  ·  ${sample.sampleRate / 1000f} kHz",
-                            color = TextMuted,
-                            fontSize = 10.sp
-                        )
-                    }
-                    Column(horizontalAlignment = Alignment.End) {
-                        Text(formatDuration(sample.durationSeconds), color = NeonCyan, fontSize = 11.sp, fontWeight = FontWeight.Medium)
-                        Text(
-                            if (isActive) stringResource(R.string.lib_active) else formatSampleCount(sample.sampleCount, stringResource(R.string.lib_sample_count_k), stringResource(R.string.lib_sample_count_m)),
-                            color = if (isActive) NeonCyanBright else TextMuted,
-                            fontSize = 10.sp,
-                            fontWeight = if (isActive) FontWeight.SemiBold else FontWeight.Normal
-                        )
-                    }
+                Column(Modifier.weight(1f)) {
+                    Text(
+                        sample.fileName,
+                        color = if (isActive) Accent else TextPrimary,
+                        fontSize = 17.sp,
+                        fontWeight = FontWeight.Bold,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                    Text(
+                        stringResource(R.string.lib_sample_details, sample.slot, formatDuration(sample.durationSeconds), "%.1f".format(sample.sampleRate / 1000f)),
+                        color = TextMuted,
+                        fontSize = 14.sp
+                    )
                 }
+                if (isActive) Icon(AppIcons.Check, stringResource(R.string.lib_active), Modifier.size(22.dp), tint = Accent)
             }
         }
     }
@@ -411,6 +327,23 @@ private fun PresetList(
 ) {
     // Rename dialog state – hangi preset'in adı değiştiriliyor
     var renamingPreset by remember { mutableStateOf<PresetEntry?>(null) }
+
+    var deletingPreset by remember { mutableStateOf<PresetEntry?>(null) }
+    deletingPreset?.let { target ->
+        AlertDialog(
+            onDismissRequest = { deletingPreset = null },
+            containerColor = SurfaceMid,
+            shape = RoundedCornerShape(DesignTokens.radiusLarge),
+            title = { Text(stringResource(R.string.lib_delete_title, target.name), fontSize = 20.sp, fontWeight = FontWeight.Bold) },
+            text = { Text(stringResource(R.string.lib_delete_body), color = TextSecondary, fontSize = 16.sp) },
+            confirmButton = {
+                ProButton(stringResource(R.string.lib_btn_delete), tier = ButtonTier.DANGER) { onDelete(target.name); deletingPreset = null }
+            },
+            dismissButton = {
+                ProButton(stringResource(R.string.lib_btn_cancel), tier = ButtonTier.GHOST) { deletingPreset = null }
+            }
+        )
+    }
 
     if (renamingPreset != null) {
         val target = renamingPreset!!
@@ -433,14 +366,12 @@ private fun PresetList(
     ) {
         // Kaydet butonu
         item {
-            Button(
-                onClick = onSave,
-                modifier = Modifier.fillMaxWidth().height(48.dp).pressScale(),
-                colors = ButtonDefaults.buttonColors(containerColor = NeonCyan, contentColor = DeepBlack),
-                shape = RoundedCornerShape(8.dp)
-            ) {
-                Text(stringResource(R.string.lib_save_current), fontSize = 13.sp, fontWeight = FontWeight.Bold)
-            }
+            ProButton(
+                label = stringResource(R.string.lib_save_current),
+                modifier = Modifier.fillMaxWidth(),
+                tier = ButtonTier.PRIMARY,
+                onClick = onSave
+            )
         }
 
         // Paylaş / İçe aktar
@@ -467,12 +398,10 @@ private fun PresetList(
                     Modifier.fillMaxWidth().padding(top = 32.dp, start = 24.dp, end = 24.dp),
                     horizontalAlignment = Alignment.CenterHorizontally
                 ) {
-                    Text("🎛", fontSize = 36.sp)
-                    Spacer(Modifier.height(8.dp))
                     Text(
                         stringResource(R.string.lib_no_presets_title),
                         color = TextPrimary,
-                        fontSize = 13.sp,
+                        fontSize = 15.sp,
                         fontWeight = FontWeight.SemiBold,
                         textAlign = TextAlign.Center
                     )
@@ -480,7 +409,7 @@ private fun PresetList(
                     Text(
                         stringResource(R.string.lib_no_presets_detail),
                         color = TextMuted,
-                        fontSize = 11.sp,
+                        fontSize = 14.sp,
                         textAlign = TextAlign.Center,
                         lineHeight = 16.sp
                     )
@@ -489,78 +418,41 @@ private fun PresetList(
         }
 
         items(presets, key = { it.name }) { preset ->
-            Surface(
-                color = SurfaceDark.copy(alpha = .92f),
-                border = BorderStroke(1.dp, Color.White.copy(alpha = .08f)),
-                shape = RoundedCornerShape(8.dp),
-                modifier = Modifier.animateItemPlacement(spring(stiffness = Spring.StiffnessMediumLow))
+            Row(
+                Modifier
+                    .animateItemPlacement()
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(DesignTokens.radiusMedium))
+                    .background(SurfaceDark)
+                    .clickable(role = Role.Button, onClickLabel = stringResource(R.string.lib_btn_load)) { onLoad(preset.name) }
+                    .padding(start = 14.dp, end = 2.dp, top = 6.dp, bottom = 6.dp),
+                verticalAlignment = Alignment.CenterVertically
             ) {
-                Row(
-                    Modifier.fillMaxWidth().padding(start = 12.dp, end = 4.dp, top = 10.dp, bottom = 10.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    // İkon
-                    Box(
-                        Modifier.size(38.dp).background(NeonPink.copy(alpha = .08f), RoundedCornerShape(8.dp)),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Text("🎛", fontSize = 16.sp)
-                    }
-                    Spacer(Modifier.width(10.dp))
-                    // İsim + tarih
-                    Column(Modifier.weight(1f)) {
-                        Text(
-                            preset.name,
-                            color = TextPrimary,
-                            fontSize = 13.sp,
-                            fontWeight = FontWeight.SemiBold,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
-                        )
-                        Text(
-                            DateFormat.getDateTimeInstance(DateFormat.SHORT, DateFormat.SHORT).format(Date(preset.lastModified)),
-                            color = TextMuted,
-                            fontSize = 10.sp,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
-                        )
-                    }
-                    // ✏️ Yeniden adlandır
-                    IconTextButton(
-                        label = "✏️",
-                        onClick = { renamingPreset = preset }
+                Column(Modifier.weight(1f)) {
+                    Text(
+                        preset.name,
+                        color = TextPrimary,
+                        fontSize = 17.sp,
+                        fontWeight = FontWeight.Bold,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
                     )
-                    // Yükle
-                    TextButton(onClick = { onLoad(preset.name) }) {
-                        Text(stringResource(R.string.lib_btn_load), color = NeonCyan, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
-                    }
-                    // Sil
-                    TextButton(onClick = { onDelete(preset.name) }) {
-                        Text(stringResource(R.string.lib_btn_delete), color = ErrorRed, fontSize = 12.sp)
-                    }
+                    Text(
+                        DateFormat.getDateInstance(DateFormat.MEDIUM).format(Date(preset.lastModified)),
+                        color = TextMuted,
+                        fontSize = 14.sp
+                    )
                 }
+                IconAction(AppIcons.Edit, stringResource(R.string.lib_rename_title)) { renamingPreset = preset }
+                IconAction(AppIcons.Delete, stringResource(R.string.lib_btn_delete)) { deletingPreset = preset }
             }
         }
-    }
-}
-
-@Composable
-private fun IconTextButton(
-    label: String,
-    onClick: () -> Unit
-) {
-    TextButton(
-        onClick = onClick,
-        contentPadding = PaddingValues(horizontal = 6.dp, vertical = 4.dp)
-    ) {
-        Text(label, fontSize = 14.sp)
     }
 }
 
 // ── Boş Durum ──────────────────────────────────────────────────────────────
 @Composable
 private fun LibraryEmptyState(
-    icon: String,
     title: String,
     detail: String,
     action: String,
@@ -571,11 +463,9 @@ private fun LibraryEmptyState(
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.Center
     ) {
-        Text(icon, fontSize = 40.sp)
-        Spacer(Modifier.height(12.dp))
-        Text(title, color = TextPrimary, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, textAlign = TextAlign.Center)
+        Text(title, color = TextPrimary, fontSize = 16.sp, fontWeight = FontWeight.SemiBold, textAlign = TextAlign.Center)
         Spacer(Modifier.height(6.dp))
-        Text(detail, color = TextMuted, fontSize = 12.sp, textAlign = TextAlign.Center, lineHeight = 17.sp)
+        Text(detail, color = TextMuted, fontSize = 14.sp, textAlign = TextAlign.Center, lineHeight = 17.sp)
         Spacer(Modifier.height(18.dp))
         ProButton(
             label = action,
@@ -589,6 +479,3 @@ private fun formatDuration(seconds: Float): String {
     val totalSeconds = seconds.coerceAtLeast(0f).toInt()
     return "%02d:%02d".format(totalSeconds / 60, totalSeconds % 60)
 }
-
-private fun formatSampleCount(count: Int, fmtK: String, fmtM: String): String =
-    if (count >= 1_000_000) fmtM.format(count / 1_000_000f) else fmtK.format(count / 1000)

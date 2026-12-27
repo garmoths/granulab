@@ -2,30 +2,23 @@ package com.example.granularreport.ui.theme
 
 import androidx.compose.ui.graphics.Color
 
-// NEURO_SYNTH design tokens. These values mirror the Stitch reference while
-// remaining high-contrast on real Android displays.
-val DeepBlack     = Color(0xFF0E0E10)
-val SurfaceDark   = Color(0xFF1C1B1D)
-val SurfaceMid    = Color(0xFF201F21)
-val SurfaceLight  = Color(0xFF2A2A2C)
-val BorderColor   = Color(0xFF3A494B)
-val BorderHighlight = Color(0xFF849495)
+// Neutral graphite surfaces, one amber accent, red only for recording and errors.
+val Ink             = Color(0xFF131416)
+val SurfaceDark     = Color(0xFF1D1F22)
+val SurfaceMid      = Color(0xFF282B2F)
+val SurfaceLight    = Color(0xFF383C42)
+val BorderColor     = Color(0xFF4A4F56)
 
-// Neon / LED Işıkları
-val NeonCyan      = Color(0xFF00DBE7)
-val NeonCyanBright = Color(0xFF74F5FF)
-val NeonCyanDim   = Color(0x3300DBE7)
-val NeonPurple    = Color(0xFF00F2FF)
-val NeonPurpleDim = Color(0x3300F2FF)
-val NeonPink      = Color(0xFFFFACE8)
+val Accent          = Color(0xFFFFC145)
+val AccentBright    = Color(0xFFFFD98A)
+val OnAccent        = Color(0xFF231A05)
 
-val TextPrimary   = Color(0xFFE5E1E4)
-val TextSecondary = Color(0xFFB9CACB)
-val TextMuted     = Color(0xFF849495)
+val TextPrimary     = Color(0xFFF4F2EE)
+val TextSecondary   = Color(0xFFC3C6CA)
+val TextMuted       = Color(0xFF969BA2)
 
-val KnobBodyStart = Color(0xFF2B2B36)
-val KnobBodyEnd   = Color(0xFF15151A)
-val KnobShadow    = Color(0xFF000000)
+val RecordRed       = Color(0xFFFF5A52)
+val ErrorRed        = Color(0xFFFF8A84)
 
-val SuccessGreen  = Color(0xFF74F5FF)
-val ErrorRed      = Color(0xFFFFB4AB)
+/** One colour per voice, used for the grains drawn over the waveform. */
+val VoiceColors = listOf(Accent, Color(0xFF7CC7FF), Color(0xFF93E08F), Color(0xFFFF9DB5))

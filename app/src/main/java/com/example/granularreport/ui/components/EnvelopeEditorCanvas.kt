@@ -21,8 +21,8 @@ import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.dp
 import com.example.granularreport.ui.theme.BorderColor
-import com.example.granularreport.ui.theme.NeonCyan
-import com.example.granularreport.ui.theme.NeonPink
+import com.example.granularreport.ui.theme.Accent
+import com.example.granularreport.ui.theme.TextPrimary
 import kotlin.math.cos
 import kotlin.math.PI
 import kotlin.math.sqrt
@@ -198,7 +198,7 @@ fun EnvelopeEditorCanvas(
             drawLine(BorderColor.copy(alpha = 0.1f), Offset(0f, gy), Offset(w, gy), 0.5f)
         }
         // Horizontal midline (50% level)
-        drawLine(NeonCyan.copy(alpha = 0.12f), Offset(0f, h / 2), Offset(w, h / 2), 1f)
+        drawLine(Accent.copy(alpha = 0.12f), Offset(0f, h / 2), Offset(w, h / 2), 1f)
         // Bottom baseline (0 level)
         drawLine(BorderColor.copy(alpha = 0.3f), Offset(0f, h - 1f), Offset(w, h - 1f), 1f)
 
@@ -241,8 +241,8 @@ fun EnvelopeEditorCanvas(
             fillPath,
             brush = Brush.verticalGradient(
                 colors = listOf(
-                    NeonCyan.copy(alpha = 0.18f),
-                    NeonCyan.copy(alpha = 0.03f)
+                    Accent.copy(alpha = 0.18f),
+                    Accent.copy(alpha = 0.03f)
                 ),
                 startY = 0f,
                 endY = h
@@ -251,17 +251,17 @@ fun EnvelopeEditorCanvas(
         )
 
         // ── Envelope line (glow + main stroke) ──────────────────────────────
-        drawPath(path, color = NeonCyan.copy(alpha = 0.2f),
+        drawPath(path, color = Accent.copy(alpha = 0.2f),
             style = Stroke(width = 6f, cap = StrokeCap.Round, join = StrokeJoin.Round))
-        drawPath(path, color = NeonCyan.copy(alpha = 0.9f),
+        drawPath(path, color = Accent.copy(alpha = 0.9f),
             style = Stroke(width = 2.5f, cap = StrokeCap.Round, join = StrokeJoin.Round))
 
         // ── Segment curve type color hints (colored segment underline) ────────
         val curveColors = arrayOf(
-            NeonCyan,                       // 0: Cosine = cyan
-            Color(0xFF88FF88),              // 1: Linear = green
-            Color(0xFFFFAA44),              // 2: Exp = orange
-            Color(0xFFDD66FF)               // 3: Log = purple
+            Accent,                       // 0: Cosine = cyan
+            Color(0xFF93E08F),              // 1: Linear = green
+            Color(0xFF7CC7FF),              // 2: Exp = orange
+            Color(0xFFFF9DB5)               // 3: Log = purple
         )
 
         // ── Node handles ──────────────────────────────────────────────────
@@ -276,11 +276,11 @@ fun EnvelopeEditorCanvas(
 
             val handleColor = when {
                 isInDeleteZone -> Color(0xFFFF4444)
-                isBeingDragged -> NeonPink
+                isBeingDragged -> TextPrimary
                 else -> curveColors[cType]
             }
             val handleAlpha = if (isInDeleteZone) (1f + pt.y * 4f).coerceIn(0.3f, 1f) else 1f
-            val handleRadius = if (isBeingDragged) 12f else 9f
+            val handleRadius = (if (isBeingDragged) 9.dp else 7.dp).toPx()
 
             // Touch target ring (visible feedback)
             if (isBeingDragged) {

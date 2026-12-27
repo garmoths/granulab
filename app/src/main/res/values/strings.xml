@@ -2,86 +2,67 @@
     <string name="app_name">Granulab</string>
 
     <!-- MainSynthScreen -->
-    <string name="tab_synth">SYNTH</string>
-    <string name="tab_grain">GRAIN</string>
-    <string name="tab_fx">FX</string>
-    <string name="tab_data">DATA</string>
-    <string name="title_neuro_synth">GRANULAB</string>
-    <string name="no_sample_loaded">NO SAMPLE LOADED</string>
-    <string name="master_logic">MASTER LOGIC</string>
-    <string name="source_ready">SOURCE READY</string>
-    <string name="awaiting_audio">AWAITING AUDIO</string>
+    <string name="tab_synth">Sound</string>
+    <string name="tab_grain">Pad</string>
+    <string name="tab_fx">Effects</string>
+    <string name="tab_data">Library</string>
+    <string name="no_sample_loaded">No sound loaded</string>
     <string name="more_options">More options</string>
-    <string name="import_sample">IMPORT SAMPLE</string>
-    <string name="reset_parameters">RESET PARAMETERS</string>
-    <string name="export_last_recording">EXPORT LAST RECORDING</string>
-    <string name="menu_language">LANGUAGE</string>
+    <string name="import_sample">Import sounds</string>
+    <string name="reset_parameters">Reset all settings</string>
+    <string name="export_last_recording">Save last recording</string>
     <string name="lang_system">System default</string>
-    <string name="signal_monitor">SIGNAL MONITOR</string>
-    <string name="granular_engine">GRANULAR ENGINE</string>
-    <string name="loop_engine">LOOP ENGINE</string>
-    <string name="load_your_sample_cd">Load your sample</string>
-    <string name="btn_change">CHANGE</string>
-    <string name="decoding_audio">DECODING AUDIO…</string>
-    <string name="load_your_sample">+  LOAD YOUR SAMPLE</string>
+    <string name="decoding_audio">Opening audio…</string>
+    <string name="load_your_sample">Load a sound</string>
     <string name="supported_formats">WAV · MP3 · FLAC · M4A · AAC · OGG · OPUS</string>
-    <string name="btn_stop">■ STOP</string>
-    <string name="btn_play">▶ PLAY</string>
-    <string name="btn_grain">◉ GRAIN</string>
-    <string name="btn_loop">○ LOOP</string>
-    <string name="btn_export">■ EXPORT</string>
-    <string name="btn_rec_wav">● REC WAV</string>
-
-    <!-- ParamsScreen header -->
-    <string name="synth_control">SYNTH CONTROL</string>
-    <string name="precision_param_matrix">PRECISION PARAMETER MATRIX</string>
-    <string name="dsp_badge">DSP // 01</string>
-    <string name="controls_open">CONTROLS OPEN</string>
-    <string name="controls_hidden">CONTROLS HIDDEN</string>
+    <string name="btn_stop">Stop</string>
+    <string name="btn_play">Play</string>
+    <string name="btn_grain">Grain</string>
+    <string name="btn_loop">Loop</string>
+    <string name="btn_export">Finish</string>
+    <string name="btn_rec_wav">Record</string>
 
     <!-- GRAIN section -->
-    <string name="section_grain">GRAIN</string>
     <string name="param_grain_size">Grain size</string>
     <string name="param_density">Density</string>
     <string name="param_max_grains">Maximum grains</string>
-    <string name="param_wave_spacing">Wave spacing</string>
-    <string name="custom_envelope_shape">CUSTOM ENVELOPE SHAPE</string>
+    <string name="param_wave_spacing">Grain spacing</string>
+    <string name="custom_envelope_shape">Custom envelope shape</string>
     <string name="custom_env_hint">Drag points · Double-tap to add · Long-press to cycle curve · Drag off bottom to delete</string>
-    <string name="random_distribution">RANDOM DISTRIBUTION</string>
-    <string name="dist_uniform">UNIFORM</string>
-    <string name="dist_gaussian">GAUSSIAN</string>
+    <string name="random_distribution">Random distribution</string>
+    <string name="dist_uniform">Uniform</string>
+    <string name="dist_gaussian">Gaussian</string>
     <string name="param_reverse_chance">Reverse chance</string>
     <string name="param_stereo_spread">Stereo spread</string>
     <string name="param_grain_jitter">Duration jitter</string>
-    <string name="mode_scan">SCAN</string>
-    <string name="mode_freeze">FREEZE</string>
+    <string name="mode_scan">Scan</string>
+    <string name="mode_freeze">Freeze</string>
 
     <!-- TONE & SPACE section -->
-    <string name="section_tone_space">TONE &amp; SPACE</string>
     <string name="param_pitch">Pitch</string>
-    <string name="param_spray">Spray jitter</string>
+    <string name="param_spray">Spray</string>
     <string name="param_position_random">Position random</string>
     <string name="param_pan">Pan</string>
     <string name="pan_center">Center</string>
-    <string name="param_waveguide">Waveguide</string>
+    <string name="param_waveguide">Resonance</string>
 
     <!-- PITCH ENVELOPE section -->
-    <string name="section_pitch_envelope">PITCH ENVELOPE</string>
-    <string name="pitch_env_desc">Per-grain pitch offset with exponential decay</string>
+    <string name="section_pitch_envelope">Pitch envelope</string>
+    <string name="pitch_env_desc">Each grain starts this much higher, then falls to normal</string>
     <string name="param_env_amount">Env amount</string>
     <string name="param_env_decay">Env decay</string>
 
     <!-- TEMPO SYNC section -->
-    <string name="section_tempo_sync">TEMPO SYNC</string>
-    <string name="mode_free">FREE</string>
-    <string name="mode_sync">SYNC</string>
+    <string name="section_tempo_sync">Tempo</string>
+    <string name="mode_free">Free</string>
+    <string name="mode_sync">Sync</string>
     <string name="param_bpm">BPM</string>
     <string name="param_tempo_humanize">Humanize</string>
     <string name="param_tempo_swing">Swing</string>
 
     <!-- AMP ENVELOPE section -->
-    <string name="section_amp_output">AMP ENVELOPE &amp; OUTPUT</string>
-    <string name="amp_env_desc">PLAY gate attack · STOP gate release</string>
+    <string name="section_amp_output">Fade in and out</string>
+    <string name="amp_env_desc">How the sound starts and stops with Play</string>
     <string name="param_attack">Attack</string>
     <string name="param_release">Release</string>
     <string name="param_volume">Volume</string>
@@ -96,203 +77,125 @@
     <string name="lfo_target_size">Size</string>
 
     <!-- VOICES section -->
-    <string name="section_voices">VOICES</string>
-    <string name="voice_on">ON</string>
-    <string name="voice_off">OFF</string>
-    <string name="voice_auto_rnd">AUTO RND</string>
-    <string name="voice_fixed">FIXED</string>
-    <string name="voice_locked">LOCKED</string>
-    <string name="voice_unlocked">UNLOCKED</string>
-    <string name="voice_sample_slot">Sample slot</string>
-    <string name="voice_min_minus">MIN −</string>
-    <string name="voice_min_plus">MIN +</string>
-    <string name="voice_max_minus">MAX −</string>
-    <string name="voice_max_plus">MAX +</string>
-    <string name="voice_sample_range">Sample range: %1$d–%2$d</string>
+    <string name="section_voices">Voices</string>
+    <string name="voice_on">On</string>
+    <string name="voice_off">Off</string>
+    <string name="voice_auto_rnd">Random</string>
+    <string name="voice_fixed">Fixed</string>
+    <string name="voice_locked">Locked</string>
+    <string name="voice_unlocked">Unlocked</string>
+    <string name="voice_sample_slot">Sound number</string>
+    <string name="voice_min_minus">Min −</string>
+    <string name="voice_min_plus">Min +</string>
+    <string name="voice_max_minus">Max −</string>
+    <string name="voice_max_plus">Max +</string>
+    <string name="voice_sample_range">Can pick sounds %1$d–%2$d</string>
     <string name="param_level">Level</string>
     <string name="param_voice_pan">Voice pan</string>
     <string name="param_voice_pitch">Voice pitch</string>
     <string name="param_grain_spread">Grain spread</string>
-    <string name="btn_randomize_lane">RANDOMIZE LANE</string>
+    <string name="btn_randomize_lane">Pick a random sound</string>
     <string name="voice_active">Active</string>
     <string name="voice_muted">Muted</string>
-    <string name="voice_slot">Slot %1$d</string>
-    <string name="voice_slot_status">Slot %1$d · %2$s</string>
+    <string name="voice_slot_status">Sound %1$d · %2$s</string>
 
     <!-- MACROS section -->
-    <string name="section_macros">MACROS</string>
-    <string name="macros_desc">Map a single knob to multiple parameters</string>
-    <string name="macro_n">MACRO %1$d</string>
-    <string name="btn_assign">+ ASSIGN</string>
-    <string name="remove_binding">x</string>
-    <string name="macro_grain_size">Grain Size</string>
+    <string name="section_macros">Macros</string>
+    <string name="macros_desc">Move several settings with one slider</string>
+    <string name="macro_n">Macro %1$d</string>
+    <string name="btn_assign">Assign a setting</string>
+    <string name="remove_binding">×</string>
+    <string name="macro_grain_size">Grain size</string>
     <string name="macro_density">Density</string>
     <string name="macro_pitch">Pitch</string>
     <string name="macro_pan">Pan</string>
     <string name="macro_volume">Volume</string>
     <string name="macro_random">Random</string>
     <string name="macro_spray">Spray</string>
-    <string name="macro_filter_cutoff">Filter Cutoff</string>
-    <string name="macro_delay_mix">Delay Mix</string>
-    <string name="macro_reverb_mix">Reverb Mix</string>
-    <string name="macro_pitch_env">Pitch Env</string>
-    <string name="macro_wave_spacing">Wave Spacing</string>
+    <string name="macro_filter_cutoff">Filter cutoff</string>
+    <string name="macro_delay_mix">Delay mix</string>
+    <string name="macro_reverb_mix">Reverb mix</string>
+    <string name="macro_pitch_env">Pitch env</string>
+    <string name="macro_wave_spacing">Wave spacing</string>
 
     <!-- MIDI section -->
     <string name="section_midi">MIDI</string>
     <string name="midi_desc">MIDI CC mapping and note-on trigger</string>
-    <string name="midi_device">DEVICE</string>
-    <string name="midi_disc">DISC</string>
-    <string name="midi_conn">CONN</string>
+    <string name="midi_device">Device</string>
+    <string name="midi_disc">Disc</string>
+    <string name="midi_conn">Conn</string>
     <string name="midi_no_devices">No MIDI devices detected</string>
     <string name="midi_connected">Connected: %1$s</string>
-    <string name="midi_learning">LISTENING… Move a CC knob on your MIDI controller</string>
-    <string name="btn_cancel">CANCEL</string>
-    <string name="midi_active_mappings">ACTIVE MAPPINGS</string>
-    <string name="btn_del">DEL</string>
-    <string name="btn_clear_all">CLEAR ALL</string>
-    <string name="midi_learn_param">LEARN PARAMETER</string>
+    <string name="midi_learning">Listening… Move a CC knob on your MIDI controller</string>
+    <string name="btn_cancel">Cancel</string>
+    <string name="midi_active_mappings">Active mappings</string>
+    <string name="btn_del">Del</string>
+    <string name="btn_clear_all">Clear all</string>
+    <string name="midi_learn_param">Learn parameter</string>
     <string name="midi_connect_first">Connect a MIDI device to use Learn mode</string>
-    <string name="midi_btn_grain_size">GRAIN SIZE</string>
-    <string name="midi_btn_density">DENSITY</string>
-    <string name="midi_btn_pitch">PITCH</string>
-    <string name="midi_btn_random">RANDOM</string>
-    <string name="midi_btn_pan">PAN</string>
-    <string name="midi_btn_volume">VOLUME</string>
-    <string name="midi_btn_filter">FILTER</string>
-    <string name="midi_btn_delay">DELAY</string>
-    <string name="midi_btn_reverb">REVERB</string>
-    <string name="midi_cc_mapping">CC%1$d → %2$s</string>
+    <string name="midi_btn_grain_size">Grain size</string>
+    <string name="midi_btn_density">Density</string>
+    <string name="midi_btn_pitch">Pitch</string>
+    <string name="midi_btn_random">Random</string>
+    <string name="midi_btn_pan">Pan</string>
+    <string name="midi_btn_volume">Volume</string>
+    <string name="midi_btn_filter">Filter</string>
+    <string name="midi_btn_delay">Delay</string>
+    <string name="midi_btn_reverb">Reverb</string>
 
     <!-- A/B Comparison -->
-    <string name="ab_comparison">A/B COMPARISON</string>
-    <string name="ab_label">A: Current  vs  B: %1$s</string>
-    <string name="btn_toggle">TOGGLE</string>
-    <string name="btn_close">CLOSE</string>
-    <string name="btn_comp">COMP</string>
-    <string name="btn_a">A</string>
-
-    <!-- PRESETS section -->
-    <string name="section_presets">PRESETS</string>
-    <string name="btn_save">SAVE</string>
-    <string name="btn_recall">RECALL</string>
-    <string name="btn_init">INIT</string>
-    <string name="btn_load">LOAD</string>
+    <string name="btn_close">Close</string>
 
     <!-- FxRackScreen -->
-    <string name="fx_signal_chain">SIGNAL CHAIN</string>
-    <string name="fx_title">POST PROCESS RACK</string>
-    <string name="fx_dsp_state">DSP STATE</string>
-    <string name="fx_dsp_active">ACTIVE</string>
-    <string name="fx_dsp_idle">IDLE</string>
-    <string name="fx_enable_all">ENABLE ALL</string>
-    <string name="fx_bypass_all">BYPASS ALL</string>
-    <string name="fx_add_effect">+ ADD EFFECT</string>
-    <string name="fx_reset">RESET</string>
-    <string name="fx_empty">RACK EMPTY // ADD EFFECT TO CONTINUE</string>
-    <string name="fx_slots_used">SLOTS %1$d/%2$d</string>
+    <string name="fx_enable_all">All on</string>
+    <string name="fx_bypass_all">All off</string>
+    <string name="fx_add_effect">Add effect</string>
+    <string name="fx_reset">Remove all effects</string>
+    <string name="fx_empty">Add a filter, delay or reverb. Sound passes through them from top to bottom.</string>
     <string name="fx_rack_full">FX rack full: max %1$d slots</string>
-    <string name="fx_spectrum_analyzer">SPECTRUM ANALYZER · 20Hz–20kHz · dB</string>
-    <string name="fx_browser_title">EFFECT BROWSER</string>
-    <string name="fx_browser_subtitle">SELECT MODULE // 36 TYPES</string>
-    <string name="fx_browser_your_effects">YOUR EFFECTS</string>
-    <string name="fx_browser_your_effects_empty">RACK EMPTY // ADDED EFFECTS APPEAR HERE</string>
-    <string name="fx_browser_add_from_device">ADD FROM DEVICE</string>
+    <string name="fx_browser_title">Choose an effect</string>
+    <string name="fx_browser_add_from_device">Import from a file</string>
     <string name="fx_import_done">%1$d effect(s) imported from file</string>
     <string name="error_fx_import_failed">Could not read effect file. It may be corrupted or incompatible.</string>
-    <string name="fx_state_active">ACTIVE</string>
-    <string name="fx_state_bypassed">BYPASSED</string>
-    <string name="fx_on">ON</string>
-    <string name="fx_off">OFF</string>
-    <string name="fx_edit">EDIT</string>
-    <string name="fx_remove">REMOVE</string>
-    <string name="fx_close">CLOSE</string>
-    <string name="fx_slot">FX %02d</string>
-    <string name="fx_cutoff">Cutoff</string>
-    <string name="fx_time">Time</string>
-    <string name="fx_feedback">Feedback</string>
-    <string name="fx_decay">Decay</string>
-    <string name="fx_rate">Rate</string>
-    <string name="fx_depth">Depth</string>
-    <string name="fx_wet_dry">Wet / dry</string>
-    <string name="fx_master_spectrum">MASTER SPECTRUM</string>
-    <string name="fx_type_filter">FILTER</string>
-    <string name="fx_summary_filter">Low Pass</string>
-    <string name="fx_type_delay">DELAY</string>
-    <string name="fx_summary_delay">Echo</string>
-    <string name="fx_type_reverb">REVERB</string>
-    <string name="fx_summary_reverb">Hall</string>
-    <string name="fx_type_chorus">CHORUS</string>
-    <string name="fx_summary_chorus">Stereo</string>
-    <string name="fx_type_eq">EQ</string>
-    <string name="fx_summary_eq">Parametric</string>
-    <string name="fx_reso">Resonance</string>
-    <string name="fx_damping">Damping</string>
-    <string name="fx_reverb_size">Size</string>
-    <string name="fx_reverb_pre_delay">Pre-Delay</string>
-    <string name="fx_reverb_width">Width</string>
-    <string name="fx_eq_low">Low</string>
-    <string name="fx_eq_mid">Mid</string>
-    <string name="fx_eq_high">High</string>
-    <string name="fx_eq_freq">Freq</string>
-    <string name="fx_eq_gain">Gain</string>
-    <string name="fx_eq_q">Q</string>
+    <string name="fx_on">On</string>
+    <string name="fx_off">Off</string>
+    <string name="fx_edit">Edit</string>
+    <string name="fx_remove">Remove</string>
+    <string name="fx_close">Close</string>
 
     <!-- DataLibraryScreen -->
-    <string name="lib_tab_samples">Samples</string>
+    <string name="lib_tab_samples">Sounds</string>
     <string name="lib_tab_presets">Presets</string>
-    <string name="lib_title">Library</string>
-    <string name="lib_live">Live</string>
-    <string name="lib_stopped">Stopped</string>
-    <string name="lib_summary">%1$d audio files · %2$d saved presets</string>
-    <string name="lib_search_hint">Search sample or preset name…</string>
+    <string name="lib_search_hint">Search sounds and presets…</string>
     <string name="lib_loading">Loading…</string>
-    <string name="lib_add_sound">+ Add Sound</string>
-    <string name="lib_waveform_title">Waveform</string>
-    <string name="lib_waveform_legend">│ Start   ┋ Active grain</string>
-    <string name="lib_spectrum_title">Frequency Spectrum</string>
-    <string name="lib_spectrum_legend">Bass  →  Treble</string>
+    <string name="lib_add_sound">Add sounds</string>
     <string name="lib_save_preset_title">Save Preset</string>
     <string name="lib_save_preset_prompt">Enter a name for the preset:</string>
     <string name="lib_save_preset_placeholder">e.g. Space Rain</string>
     <string name="lib_btn_save">Save</string>
     <string name="lib_btn_cancel">Cancel</string>
     <string name="lib_rename_title">Rename Preset</string>
-    <string name="lib_channel">Channel %1$d</string>
     <string name="lib_active">Active</string>
-    <string name="lib_samples_count">%1$d samples</string>
     <string name="lib_no_samples_title">No audio files yet</string>
     <string name="lib_no_samples_detail">Add WAV, MP3, FLAC or M4A files from your phone to load them into the granular engine.</string>
     <string name="lib_add_audio_file">Add Audio File</string>
-    <string name="lib_save_current">💾  Save Current Settings</string>
+    <string name="lib_save_current">Save current settings</string>
     <string name="lib_no_presets_title">No saved presets yet</string>
     <string name="lib_no_presets_detail">After creating a sound design you like, save it with the button above. You can restore it from here later.</string>
     <string name="lib_btn_load">Load</string>
     <string name="lib_btn_delete">Delete</string>
-    <string name="lib_sample_count_k">%1$dK samples</string>
-    <string name="lib_sample_count_m">%1$.1fM samples</string>
 
     <!-- XyPadScreen -->
-    <string name="xy_x_mapping">X MAPPING</string>
-    <string name="xy_y_mapping">Y MAPPING</string>
-    <string name="xy_map_grain_size">Grain Size</string>
+    <string name="xy_x_mapping">Horizontal</string>
+    <string name="xy_y_mapping">Vertical</string>
+    <string name="xy_map_grain_size">Grain size</string>
     <string name="xy_map_density">Density</string>
     <string name="xy_map_pitch">Pitch</string>
     <string name="xy_map_spray">Spray</string>
     <string name="xy_map_random">Random</string>
 
-    <!-- JitterVisualizerScreen -->
-    <string name="jitter_active">ACTIVE</string>
-    <string name="jitter_total">TOTAL</string>
-    <string name="jitter_distribution">DISTRIBUTION</string>
-    <string name="jitter_range">JITTER RANGE</string>
-    <string name="jitter_std_dev">STD DEV (σ)</string>
-    <string name="jitter_algorithm">ALGORITHM</string>
-    <string name="jitter_box_muller">Box-Muller</string>
-    <string name="jitter_uniform_rng">Uniform RNG</string>
-
     <!-- ViewModel status messages -->
-    <string name="status_initial">Load your sample · WAV, MP3, FLAC, M4A, AAC, OGG, OPUS</string>
+    <string name="status_initial">WAV, MP3, FLAC, M4A, AAC, OGG or OPUS</string>
     <string name="status_playing">Playing</string>
     <string name="status_stopped">Stopped</string>
     <string name="status_recording">Recording</string>
@@ -306,7 +209,7 @@
     <string name="status_engine_failed">Audio engine could not start</string>
     <string name="status_loading_files">Loading audio files…</string>
     <string name="status_decode_failed">Selected files could not be read</string>
-    <string name="status_samples_ready">%1$d samples ready</string>
+    <string name="status_samples_ready">%1$d sounds ready</string>
     <string name="status_slot_selected">Slot %1$d: %2$s</string>
     <string name="status_preset_saved">\"%1$s\" saved</string>
     <string name="status_preset_loaded">Preset loaded</string>
@@ -320,10 +223,8 @@
     <string name="status_ab_ended">Comparison ended — original restored</string>
     <string name="preset_default_name">Preset %1$d</string>
     <string name="status_bank_loaded">Bank: %1$d Samples</string>
-    <string name="status_sample_count">%1$d samples ready</string>
 
     <!-- Privacy Policy -->
-    <string name="menu_privacy_policy">Privacy Policy</string>
     <string name="privacy_policy_title">Privacy Policy</string>
     <string name="privacy_policy_content">Granulab Privacy Policy
 
@@ -359,37 +260,31 @@ For questions about this policy, contact: granulab.app@gmail.com</string>
 
     <!-- Settings -->
     <string name="menu_settings">Settings</string>
-    <string name="menu_section_sample">Sample</string>
-    <string name="menu_section_recording">Recording</string>
-    <string name="settings_title">SETTINGS</string>
+    <string name="settings_title">Settings</string>
     <string name="settings_language">Language</string>
     <string name="settings_about">About</string>
-    <string name="settings_help">Help &amp; Tutorial</string>
-    <string name="settings_feedback">Send Feedback</string>
-    <string name="settings_privacy">Privacy Policy</string>
+    <string name="settings_help">Help &amp; tutorial</string>
+    <string name="settings_feedback">Send feedback</string>
+    <string name="settings_privacy">Privacy policy</string>
     <string name="settings_version">Version</string>
     <string name="settings_about_desc">Professional granular synthesizer for Android</string>
     <string name="settings_help_desc">Show onboarding tutorial again</string>
     <string name="settings_feedback_desc">Report bugs or suggest features</string>
     <string name="settings_feedback_subject">Granulab Feedback</string>
-    <string name="settings_feedback_email">granulab.app@gmail.com</string>
     <string name="settings_no_email_app">No email app found</string>
 
     <!-- Share -->
-    <string name="btn_share">SHARE</string>
+    <string name="btn_share">Share last recording</string>
     <string name="share_title">Share recording via</string>
     <string name="share_no_recording">No recording to share</string>
 
     <!-- Undo/Redo -->
-    <string name="btn_undo">↩</string>
-    <string name="btn_redo">↪</string>
     <string name="status_undo">Undo</string>
     <string name="status_redo">Redo</string>
     <string name="status_nothing_to_undo">Nothing to undo</string>
     <string name="status_nothing_to_redo">Nothing to redo</string>
 
     <!-- Error Dialog -->
-    <string name="error_dialog_title">Error</string>
     <string name="error_dialog_dismiss">OK</string>
     <string name="error_engine_title">Audio Engine Error</string>
     <string name="error_engine_body">The audio engine could not start. Try closing other audio apps and restarting.</string>
@@ -405,14 +300,11 @@ For questions about this policy, contact: granulab.app@gmail.com</string>
 
     <!-- Preset Sharing -->
     <string name="share_preset_title">Share preset via</string>
-    <string name="share_preset">SHARE PRESET</string>
-    <string name="import_preset">IMPORT PRESET</string>
+    <string name="share_preset">Share preset</string>
+    <string name="import_preset">Import preset</string>
     <string name="status_preset_imported">Preset \"%1$s\" imported</string>
 
     <!-- Presets Screen -->
-    <string name="presets_title">PRESETS</string>
-    <string name="presets_factory_section">Factory Presets</string>
-    <string name="presets_user_section">My Presets</string>
     <string name="fp_desc_ambient_cloud">Wide, slow-breathing pad cloud with soft Gaussian grains</string>
     <string name="fp_desc_shimmer_halo">Octave-up sparkle layer with dense, airy grains</string>
     <string name="fp_desc_dark_drift">Octave-down, long reversed grains for dark ambience</string>
@@ -420,27 +312,101 @@ For questions about this policy, contact: granulab.app@gmail.com</string>
     <string name="fp_desc_pulse_gate">Tempo-synced rhythmic gate with tight attack</string>
     <string name="fp_desc_frozen_texture">Frozen playhead, thick spectral texture wall</string>
 
-    <!-- Factory Samples -->
-    <string name="factory_loading">Loading factory sounds…</string>
-    <string name="factory_loaded">Factory sound pack loaded</string>
-
-    <!-- Billing / Pro -->
-    <string name="upgrade_pro">UPGRADE TO PRO</string>
-    <string name="pro_badge">PRO</string>
-    <string name="pro_feature_locked">This feature requires Granulab Pro</string>
-    <string name="pro_features_title">Granulab Pro</string>
-    <string name="pro_features_desc">Unlock unlimited imports, all FX, preset sharing, and recording export.</string>
-
     <!-- Onboarding -->
-    <string name="onboarding_skip">SKIP</string>
-    <string name="onboarding_next">NEXT</string>
-    <string name="onboarding_start">START</string>
+    <string name="onboarding_skip">Skip</string>
+    <string name="onboarding_next">Next</string>
+    <string name="onboarding_start">Start</string>
     <string name="onboarding_title_1">Welcome to Granulab</string>
-    <string name="onboarding_desc_1">A professional granular synthesizer that transforms any audio file into stunning textures, pads, and soundscapes.</string>
-    <string name="onboarding_title_2">Load Your Sound</string>
-    <string name="onboarding_desc_2">Import any audio file (WAV, MP3, FLAC, OGG) from your device. The granular engine will slice it into tiny grains you can sculpt.</string>
-    <string name="onboarding_title_3">Shape Your Grains</string>
-    <string name="onboarding_desc_3">Control grain size, density, pitch, and spray. Use the custom envelope editor to design unique grain windows. Add effects like reverb, delay, and chorus.</string>
-    <string name="onboarding_title_4">Perform &amp; Export</string>
-    <string name="onboarding_desc_4">Use the XY pad for real-time performance. Connect MIDI controllers for hands-on control. Record your creation and export as WAV.</string>
+    <string name="onboarding_desc_1">Turn any sound into textures, pads and rhythms by playing it back in tiny pieces called grains.</string>
+    <string name="onboarding_title_2">Start with a sound</string>
+    <string name="onboarding_desc_2">A few sounds are built in. You can add your own WAV, MP3, FLAC or OGG files in the Library.</string>
+    <string name="onboarding_title_3">Shape the grains</string>
+    <string name="onboarding_desc_3">Drag the handles on the waveform to choose the part to play. Drag the bars below it to change grain size, density and pitch.</string>
+    <string name="onboarding_title_4">Play and record</string>
+    <string name="onboarding_desc_4">Move several settings at once on the pad, add effects, then press Record to save a WAV.</string>
+
+    <!-- Interface refresh -->
+    <string name="group_grain">Grains</string>
+    <string name="group_tone">Tone</string>
+    <string name="group_motion">Motion</string>
+    <string name="group_control">Control</string>
+    <string name="section_grain_shape">Shape and spread</string>
+    <string name="window_hann">Hann</string>
+    <string name="window_gaussian">Gauss</string>
+    <string name="window_triangle">Tri</string>
+    <string name="window_tukey">Tukey</string>
+    <string name="window_custom">Own</string>
+    <string name="open_library">Open library</string>
+    <string name="waveform_description">Waveform. Loop from %1$d to %2$d percent</string>
+    <string name="voice_name">Voice %1$d</string>
+    <string name="voice_mode_single">One</string>
+    <string name="voice_mode_dual">Two</string>
+    <string name="voice_mode_quad">Four</string>
+    <string name="env_triangle">Triangle</string>
+    <string name="env_pluck">Pluck</string>
+    <string name="env_swell">Swell</string>
+    <string name="env_gate">Gate</string>
+    <string name="env_ramp_up">Rise</string>
+    <string name="env_ramp_down">Fall</string>
+    <string name="fx_cat_filter">EQ and filters</string>
+    <string name="fx_cat_time">Delay and reverb</string>
+    <string name="fx_cat_modulation">Modulation</string>
+    <string name="fx_cat_distortion">Distortion and lo-fi</string>
+    <string name="fx_cat_dynamics">Dynamics</string>
+    <string name="fx_cat_utility">Stereo and utility</string>
+    <string name="fx_empty_title">No effects yet</string>
+    <string name="fx_move_up">Move up</string>
+    <string name="fx_move_down">Move down</string>
+    <string name="lib_sample_details">No. %1$d · %2$s · %3$s kHz</string>
+    <string name="lib_delete_title">Delete “%1$s”?</string>
+    <string name="lib_delete_body">This preset cannot be restored.</string>
+    <string name="btn_back">Back</string>
+    <!-- Same order as FxType -->
+    <string-array name="fx_descriptions">
+        <item>3-band shelf/peak equalizer</item>
+        <item>12dB/oct resonant low-pass</item>
+        <item>12dB/oct resonant high-pass</item>
+        <item>Band isolation filter</item>
+        <item>Narrow band reject filter</item>
+        <item>One-knob spectral tilt</item>
+        <item>Tuned feedback comb resonator</item>
+        <item>Envelope-following wah filter</item>
+        <item>Vowel morphing filter (A-E-I-O-U)</item>
+        <item>Stereo feedback echo</item>
+        <item>L/R cross-feedback delay</item>
+        <item>8-comb Schroeder-Moorer hall</item>
+        <item>80s style gated ambience</item>
+        <item>Quadrature stereo chorus</item>
+        <item>Jet-sweep feedback flanger</item>
+        <item>4-stage allpass phaser</item>
+        <item>True pitch modulation</item>
+        <item>Amplitude modulation, sine-square morph</item>
+        <item>Equal-power stereo panner LFO</item>
+        <item>Carrier multiplication, metallic tones</item>
+        <item>Warm tanh soft clipping</item>
+        <item>Hard asymmetric clipping</item>
+        <item>Exponential vintage fuzz</item>
+        <item>Subtle tape-style saturation</item>
+        <item>Bit depth reduction</item>
+        <item>Sample rate reduction</item>
+        <item>Sine-fold west coast shaper</item>
+        <item>High frequency harmonic enhancer</item>
+        <item>Telephone band + crush combo</item>
+        <item>Feed-forward peak compressor</item>
+        <item>Brickwall peak limiter</item>
+        <item>Threshold noise gate</item>
+        <item>Rhythmic LFO volume gate</item>
+        <item>Mid/side width control</item>
+        <item>Psychoacoustic micro-delay widener</item>
+        <item>Utility gain and pan</item>
+    </string-array>
+    <!-- CATALOGUE NAME|shown name -->
+    <string-array name="fx_param_labels">
+        <item>RESO|Resonance</item>
+        <item>SENS|Sensitivity</item>
+        <item>FREQ|Frequency</item>
+    </string-array>
+    <string name="status_undone">Change undone</string>
+    <string name="status_redone">Change redone</string>
+    <string name="settings_help_section">Help</string>
 </resources>

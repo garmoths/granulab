@@ -1,5 +1,8 @@
 package com.example.granularreport.ui.screens
 
+import com.example.granularreport.ui.components.DesignTokens
+import com.example.granularreport.ui.components.AppIcons
+import androidx.compose.material3.Icon
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
@@ -18,7 +21,6 @@ import androidx.compose.ui.unit.sp
 import com.example.granularreport.R
 import com.example.granularreport.ui.GranularViewModel
 import com.example.granularreport.ui.components.XyPadCanvas
-import com.example.granularreport.ui.components.pressScale
 import com.example.granularreport.ui.theme.*
 
 @Composable
@@ -46,12 +48,9 @@ fun XyPadScreen(viewModel: GranularViewModel) {
             modifier = Modifier
                 .fillMaxWidth()
                 .weight(1f)
-                .background(SurfaceDark, RoundedCornerShape(12.dp))
+                .background(SurfaceDark, RoundedCornerShape(DesignTokens.radiusLarge))
                 .padding(14.dp)
         ) {
-            // Köşe Etiketleri
-            Text("X · ${mapOptions[xMap]}", color = NeonCyan, fontSize = 12.sp, fontWeight = androidx.compose.ui.text.font.FontWeight.Bold, modifier = Modifier.align(Alignment.TopStart))
-            Text("Y · ${mapOptions[yMap]}", color = NeonPurple, fontSize = 12.sp, fontWeight = androidx.compose.ui.text.font.FontWeight.Bold, modifier = Modifier.align(Alignment.TopEnd))
             
             // Pad Çizimi
             XyPadCanvas(
@@ -60,7 +59,6 @@ fun XyPadScreen(viewModel: GranularViewModel) {
                 onValueChange = { x, y -> viewModel.setXyPad(x, y) },
                 modifier = Modifier
                     .fillMaxSize()
-                    .padding(vertical = 16.dp)
             )
         }
 
@@ -111,20 +109,19 @@ fun MappingDropdown(
         Surface(
             modifier = Modifier
                 .fillMaxWidth()
-                .pressScale()
                 .clickable { expanded = true },
             color = SurfaceDark,
-            shape = RoundedCornerShape(8.dp)
+            shape = RoundedCornerShape(DesignTokens.radiusMedium)
         ) {
             Column(modifier = Modifier.padding(12.dp)) {
-                Text(label, color = TextSecondary, fontSize = 11.sp, fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold)
+                Text(label, color = TextSecondary, fontSize = 14.sp, fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold)
                 Spacer(modifier = Modifier.height(4.dp))
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.SpaceBetween
                 ) {
                     Text(selected, color = TextPrimary, fontSize = 15.sp, fontWeight = androidx.compose.ui.text.font.FontWeight.Medium)
-                    Text("▾", color = NeonCyan, fontSize = 12.sp, modifier = Modifier.graphicsLayer { rotationZ = arrowRotation })
+                    Icon(AppIcons.ChevronDown, null, Modifier.size(20.dp).graphicsLayer { rotationZ = arrowRotation }, tint = TextMuted)
                 }
             }
         }
@@ -136,7 +133,7 @@ fun MappingDropdown(
         ) {
             options.forEachIndexed { index, option ->
                 DropdownMenuItem(
-                    text = { Text(option, color = TextPrimary, fontSize = 14.sp) },
+                    text = { Text(option, color = TextPrimary, fontSize = 16.sp) },
                     onClick = {
                         onSelect(index)
                         expanded = false

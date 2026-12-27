@@ -5,13 +5,13 @@ import androidx.compose.material3.darkColorScheme
 import androidx.compose.runtime.Composable
 
 private val DarkColorScheme = darkColorScheme(
-    primary          = NeonCyanBright,
-    onPrimary        = DeepBlack,
-    primaryContainer = NeonCyan,
-    secondary        = NeonPink,
-    background       = DeepBlack,
+    primary          = Accent,
+    onPrimary        = OnAccent,
+    primaryContainer = SurfaceLight,
+    secondary        = AccentBright,
+    background       = Ink,
     surface          = SurfaceDark,
-    surfaceVariant   = SurfaceLight,
+    surfaceVariant   = SurfaceMid,
     onBackground     = TextPrimary,
     onSurface        = TextPrimary,
     onSurfaceVariant = TextSecondary,
@@ -21,9 +21,5 @@ private val DarkColorScheme = darkColorScheme(
 
 @Composable
 fun GranularReportTheme(content: @Composable () -> Unit) {
-    MaterialTheme(
-        colorScheme = DarkColorScheme,
-        typography = Typography,
-        content = content
-    )
+    MaterialTheme(colorScheme = DarkColorScheme, typography = Typography, content = content)
 }
